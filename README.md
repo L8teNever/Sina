@@ -32,13 +32,29 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
 
 ## Kino (Kinogo)
 
-- Die Startseite fragt, was du schauen willst: **Anime** (AniWorld, `#/anime`) oder **Kino** (Kinogo, `#/kinogo`).
-  Darunter steht „Weiter schauen“ aus beiden Bereichen.
+- Die Startseite fragt, was du schauen willst: **Anime** (AniWorld, `#/anime`), **Kino** (Kinogo, `#/kinogo`) oder
+  **YouTube** (`#/youtube`). Darunter steht „Weiter schauen“ aus allen Bereichen.
 - Kino zeigt Filmlisten von kinogo.ec (Startseite, Neu, Filme, Top, Genres), eine Suche (russische Titel) und Filmseiten.
 - kinogo.ec liegt hinter Cloudflare: Die Seiten holt Sina über den Browser im Container. Hängt die Prüfung, löst du sie
   einmal auf der Browser-Seite (⚙ Einstellungen → Browser).
 - Abgespielt wird über den Player „nextembed“ (HLS mit mehreren Tonspuren). Sina wählt Englisch, wenn es das gibt,
   die Tonspur lässt sich unter dem Player wechseln. Serien von Kinogo werden noch nicht unterstützt.
+
+## YouTube
+
+- `#/youtube`: Startseite mit den Themenkanälen von YouTube (Musik, Nachrichten, Sport, Lernen), Suche mit
+  Vorschlägen und „Mehr laden“, Kanalseiten (`#/youtube/kanal/<UC…>`, Reiter „Videos“) und Videoseiten
+  (`#/youtube/video/<id>`) mit Kapiteln und ähnlichen Videos. Ohne Konto, ohne Shorts, ohne Kommentare, ohne Werbung.
+- Abgespielt wird über **HLS**: Die Apple-Clients von YouTube (visionOS, sonst iOS) bekommen ein fertiges Manifest,
+  ohne PO-Token und ohne JavaScript-Prüfung. Sina kürzt die Master-Playlist auf H.264 (die Segmente sind MPEG-TS,
+  VP9 darin spielt kein Browser) und schickt Manifest und Segmente durch `/api/hls`, weil die Adressen nur für die
+  IP gelten, die sie geholt hat. Bis 1080p.
+- **SponsorBlock:** Werbung, Eigenwerbung, Abo-Aufrufe, Intro, Abspann und Vorschauen zeigt der Player als
+  „… überspringen“, die Abschnitte stehen auch unter dem Video.
+- „Weiter schauen“, Fortschritt pro Profil, Fernseher-Modus und „Auf anderem Gerät weiter schauen“ gehen wie bei Kino.
+- Die YouTube-Logik folgt [Stream-Tube-Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop)
+  (MIT, © Avaneesh Inamdar), siehe `THIRD_PARTY_LICENSES.md`. Dessen JS-Engine (rquickjs) braucht Sina nicht, weil
+  der HLS-Weg ohne Signatur-Prüfung auskommt.
 
 ## Geräte & Fernbedienung
 
@@ -129,7 +145,7 @@ Der Private Key wird nie wieder an den Browser zurückgegeben. Mit `REQUIRE_ACCE
 ## Entwickeln
 
 ```bash
-cargo test                          # Parser, VOE-Entschlüsselung, Proxy-Schutz
+cargo test                          # Parser (auch YouTube), VOE-Entschlüsselung, Proxy-Schutz
 START_BROWSER=0 cargo run           # ohne Chromium, reicht für Suche und Streams ohne Schutzseite
 ```
 
@@ -140,5 +156,9 @@ Das Image baut GitHub Actions bei jedem Push auf `main` nach `ghcr.io/l8tenever/
 - Nur AniWorld (`/anime/stream/...`) und ani.pm, keine Downloads, keine Anbindung an „Meine Serien“ aus NINA.
   „Gesehen“ und Fortschritt speichert der Browser lokal.
 - Der Teil für ani.pm (Session, Embed-Seite) läuft über den Chromium und ist nur mit echtem Browser prüfbar.
+- **YouTube** sperrt Rechenzentrums- und VPN-Adressen schnell mit „Bestätige, dass du kein Bot bist“. Sina zeigt dann
+  genau diese Meldung; Suche und Seiten gehen meist weiter, nur das Abspielen nicht. Hilft: anderes VPN wählen oder
+  später nochmal. Ohne HLS-Manifest (Altersgrenze, manche Experimente von YouTube) spielt Sina das Video nicht ab;
+  yt-dlp oder eigenes Zusammensetzen von Bild und Ton gibt es (noch) nicht. Livestreams gehen, solange YouTube HLS liefert.
 - Hoster ändern ihre Seiten ab und zu. VOE und Hoster mit offener `.m3u8`/`.mp4` im Quelltext gehen.
   Geht ein Hoster nicht, probiert der Player die anderen automatisch, oder du wählst einen von Hand.
