@@ -30,13 +30,15 @@ Unter „Wer schaut?“ → „Profilbilder ändern“ wählt jedes Profil ein *
 verkleinert), einen von 6 Anime-Köpfen (Sonne, Nacht, Kirsche, Schnee, Herbst, Meer), eins von 10 Symbolen (Katze, Fuchs,
 Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangsbuchstaben. Das Bild gilt auf allen Geräten.
 
+- **Farbe pro Profil:** Im selben Fenster lässt sich der **Farbton** des Profils (0–359°, Vorschläge oder Regler) ändern. Er färbt die gesamte Oberfläche samt Player und wird auf dem Server in `/data/profiles/settings.json` gespeichert (beim Gast nur für die laufende Sitzung).
+- **Profil auf dem Gerät & in neuen Tabs:** Das gewählte Profil merkt sich der Browser auch für neue Tabs (`localStorage`). Mit `?profil=<id>` (z. B. `?profil=simon` aus dem cloudy-Menü) startet Sina direkt in diesem Profil.
+
 ## Kino (Kinogo)
 
-- Die Startseite fragt, was du schauen willst: **Anime** (AniWorld, `#/anime`), **Kino** (Kinogo, `#/kinogo`) oder
-  **YouTube** (`#/youtube`). Darunter steht „Weiter schauen“ aus allen Bereichen.
+- Die Startseite fragt, was du schauen willst: **Anime** (AniWorld, `#/anime`), **Kino** (Kinogo, `#/kinogo`),
+  **YouTube** (`#/youtube`) oder **Filme** (`#/filme`). Darunter steht „Weiter schauen“ aus allen Bereichen.
 - Kino zeigt Filmlisten von kinogo.ec (Startseite, Neu, Filme, Top, Genres), eine Suche (russische Titel) und Filmseiten.
-- kinogo.ec liegt hinter Cloudflare: Die Seiten holt Sina über den Browser im Container. Hängt die Prüfung, löst du sie
-  einmal auf der Browser-Seite (⚙ Einstellungen → Browser).
+- kinogo.ec liegt hinter Cloudflare: Sina unterscheidet eine Cloudflare-Prüfung (403/503 mit `cf-mitigated` / Challenge → Browser-Fallback) von einem echten Ausfall (502/503/504/520–526 ohne Prüfung oder Verbindungsfehler). Ist Kinogo ausgefallen, wartet Sina nicht 25 s auf den Browser, sondern liefert sofort den zuletzt geladenen Stand aus `/data/kino-stale/` mit einem Hinweisbalken (oder meldet nach ~3 s klar, dass Kinogo gerade nicht erreichbar ist).
 - Abgespielt wird über den Player „nextembed“ (HLS mit mehreren Tonspuren). Sina wählt Englisch, wenn es das gibt,
   die Tonspur lässt sich unter dem Player wechseln. Serien von Kinogo werden noch nicht unterstützt.
 
@@ -48,13 +50,20 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
 - Abgespielt wird über **HLS**: Die Apple-Clients von YouTube (visionOS, sonst iOS) bekommen ein fertiges Manifest,
   ohne PO-Token und ohne JavaScript-Prüfung. Sina kürzt die Master-Playlist auf H.264 (die Segmente sind MPEG-TS,
   VP9 darin spielt kein Browser) und schickt Manifest und Segmente durch `/api/hls`, weil die Adressen nur für die
-  IP gelten, die sie geholt hat. Bis 1080p.
+  IP gelten, die sie geholt hat. Das Qualitätsmenü im Player zeigt nur die wirklich im Stream vorhandenen Stufen (bis 1080p; warum 4K über diesen HLS-Weg nicht geht, steht unter „Grenzen“).
+- **Tonspur (Original statt KI-Synchronisation):** YouTube setzt im HLS-Manifest alle Tonspuren auf `AUTOSELECT=YES` ohne `DEFAULT=YES`; Browser auf Deutsch wählen dann oft die automatische KI-Synchronisation. Sina erkennt die Originalspur (`acont=original` / Name `… - original`), setzt sie im Master als einzige auf `DEFAULT=YES` und zeigt unter dem Video Chips zum Umschalten (z. B. „Englisch (Original)“ / „Deutsch (KI)“). Die Wahl („immer Original“ oder „Deutsch, wenn vorhanden“) wird pro Profil gemerkt.
 - **SponsorBlock:** Werbung, Eigenwerbung, Abo-Aufrufe, Intro, Abspann und Vorschauen zeigt der Player als
   „… überspringen“, die Abschnitte stehen auch unter dem Video.
 - „Weiter schauen“, Fortschritt pro Profil, Fernseher-Modus und „Auf anderem Gerät weiter schauen“ gehen wie bei Kino.
 - Die YouTube-Logik folgt [Stream-Tube-Desktop](https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop)
   (MIT, © Avaneesh Inamdar), siehe `THIRD_PARTY_LICENSES.md`. Dessen JS-Engine (rquickjs) braucht Sina nicht, weil
   der HLS-Weg ohne Signatur-Prüfung auskommt.
+
+## Filme – Wo läuft was (`#/filme`)
+
+- Suche nach Filmen und Serien mit Poster, Jahr, Bewertung, Beschreibung und **allen Streamingdiensten in Deutschland** (Im Abo/Flatrate, Kostenlos/Mediathek, Leihen, Kaufen) samt Logo und Link.
+- **Merkliste und „gesehen“ pro Profil** (`#/filme/merkliste`, Filter: Merkliste / Gesehen / Alle), gespeichert auf dem Server unter `/data/profiles/filme-<profil>.json` (Gast speichert nichts). Das cloudy-Menü (`/menu/filme/`) greift auf dieselbe Liste zu.
+- **Datenquelle:** [TMDB](https://www.themoviedb.org/) (`search/multi`, Details und `watch/providers` für `DE` mit Daten von [JustWatch](https://www.justwatch.com/de)). Den TMDB-Schlüssel (v3-API-Key oder v4-Read-Token) trägt der Admin unter **⚙ Einstellungen → Filme** ein; er wird vor dem Speichern gegen TMDB geprüft und liegt nur in `/data/filme.json` (nie im Repo). Die Anbieter-Angaben werden 12 Stunden zwischengespeichert.
 
 ## Geräte & Fernbedienung
 
@@ -159,6 +168,7 @@ Das Image baut GitHub Actions bei jedem Push auf `main` nach `ghcr.io/l8tenever/
 - **YouTube** sperrt Rechenzentrums- und VPN-Adressen schnell mit „Bestätige, dass du kein Bot bist“. Sina zeigt dann
   genau diese Meldung; Suche und Seiten gehen meist weiter, nur das Abspielen nicht. Hilft: anderes VPN wählen oder
   später nochmal. Ohne HLS-Manifest (Altersgrenze, manche Experimente von YouTube) spielt Sina das Video nicht ab;
-  yt-dlp oder eigenes Zusammensetzen von Bild und Ton gibt es (noch) nicht. Livestreams gehen, solange YouTube HLS liefert.
+  Livestreams gehen, solange YouTube HLS liefert.
+- **Warum YouTube in V1 bis 1080p geht (kein 4K):** Der HLS-Master der Apple-Clients enthält 1440p und 4K zwar als VP9-Einträge, deren Segmente sind aber in MPEG-TS (`.ts`) verpackt – und kein Browser-Demuxer (weder hls.js noch natives Safari-HLS) spielt VP9 in MPEG-TS ab, deshalb filtert Sina auf H.264 (`avc1`, max. 1080p). Echte 4K-Streams in MP4/WebM (VP9/AV1) liefert YouTube als getrennte adaptive Bild- und Tonspuren; dafür bräuchte der Server entweder eigene `sabr`-/Signatur- und `n`-Entschlüsselung samt PO-Token (BotGuard im Browser) und einen MSE-/DASH-Demuxer für getrennte Spuren im Player oder `yt-dlp`. Beides ist für V1 bewusst weggelassen, das Qualitätsmenü zeigt ehrlich nur die echten vorhandenen Stufen.
 - Hoster ändern ihre Seiten ab und zu. VOE und Hoster mit offener `.m3u8`/`.mp4` im Quelltext gehen.
   Geht ein Hoster nicht, probiert der Player die anderen automatisch, oder du wählst einen von Hand.

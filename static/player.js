@@ -477,7 +477,7 @@
 
       if (qualityKey === 'auto') {
         if (hls) {
-          hls.autoLevelEnabled = true;
+          // autoLevelEnabled ist in hls.js nur lesbar: currentLevel = -1 schaltet die Automatik ein
           hls.currentLevel = -1;
           hls.loadLevel = -1;
           hls.nextLevel = -1;
@@ -504,7 +504,7 @@
             }
           });
 
-          hls.autoLevelEnabled = false;
+          // autoLevelEnabled ist nur lesbar (Setzen warf einen Fehler, die Wahl kam nie an): eine feste Stufe schaltet die Automatik aus
           hls.currentLevel = bestIdx;
           hls.loadLevel = bestIdx;
           hls.nextLevel = bestIdx;
