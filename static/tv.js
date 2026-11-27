@@ -56,7 +56,7 @@
     const pad = (n) => String(n).padStart(2, '0');
     return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
   };
-  const isEpHash = (h) => /^#\/(anime\/stream\/.+\/(episode|film)-\d+|kinogo\/film\/\d+-)/.test(h || '');
+  const isEpHash = (h) => /^#\/(anime\/stream\/.+\/(episode|film)-\d+|kinogo\/film\/\d+-|youtube\/video\/[\w-]{11}$)/.test(h || '');
 
   // ---------- Hinweis ----------
   function toast(text) {
@@ -162,7 +162,7 @@
     if (!c) return;
     if (c.type === 'open') {
       if (!/^#\//.test(c.hash || '')) return;
-      if (c.position > 3 && /(\/(episode|film)-\d+|\/kinogo\/film\/[\w-]+)$/.test(c.hash)) {
+      if (c.position > 3 && /(\/(episode|film)-\d+|\/kinogo\/film\/[\w-]+|\/youtube\/video\/[\w-]{11})$/.test(c.hash)) {
         const path = decodeURIComponent(c.hash.replace(/^#/, '').split('?')[0]).replace(/\/+$/, '');
         try { localStorage.setItem('nina_ep_pos_' + path, JSON.stringify({ pos: c.position, dur: c.duration || 0, at: Date.now() })); } catch {}
       }
@@ -422,7 +422,7 @@
       const spd = st ? (Math.round((st.speed || 1) * 100) / 100) : 1;
       const vol = st ? (st.muted ? 0 : (st.volume ?? 1)) : 1;
       const volMax = vol > 2 ? 6 : 2;
-      const skipOp = !!(st && (st.skipMode === 'aniskip_op' || st.skipMode === 'intro'));
+      const skipOp = !!(st && (st.skipMode === 'aniskip_op' || st.skipMode === 'intro' || st.skipMode === 'sb'));
       const skipEd = !!(st && (st.skipMode === 'aniskip_ed' || st.skipMode === 'outro'));
       const onEp = isEpHash(location.hash);
       const diffEp = onEp && (!st || st.hash !== location.hash);
@@ -556,7 +556,7 @@
       if (toggleBtn.dataset.p !== pKey) { toggleBtn.dataset.p = pKey; toggleBtn.innerHTML = st.paused ? SVG.play : SVG.pause; }
 
       q('srSkipIntro').classList.toggle('hot', skipOp);
-      q('srSkipIntroTxt').textContent = 'Intro skippen' + (st.skipMode === 'aniskip_op' ? ' · DB' : '');
+      q('srSkipIntroTxt').textContent = st.skipMode === 'sb' ? 'Abschnitt skippen' : 'Intro skippen' + (st.skipMode === 'aniskip_op' ? ' · DB' : '');
       q('srSkipOutro').classList.toggle('hot', skipEd);
       q('srSkipOutroTxt').textContent = st.hasNext ? 'Outro / Nächste' : 'Outro skippen';
 
@@ -609,7 +609,7 @@
         const st = dev.state;
         if (!st || !st.hash) return;
         const pos = currentRemotePos(dev);
-        if (pos > 3 && /(\/(episode|film)-\d+|\/kinogo\/film\/[\w-]+)$/.test(st.hash)) {
+        if (pos > 3 && /(\/(episode|film)-\d+|\/kinogo\/film\/[\w-]+|\/youtube\/video\/[\w-]{11})$/.test(st.hash)) {
           const path = decodeURIComponent(st.hash.replace(/^#/, '').split('?')[0]).replace(/\/+$/, '');
           try { localStorage.setItem('nina_ep_pos_' + path, JSON.stringify({ pos, dur: st.dur || 0, at: Date.now() })); } catch {}
         }
@@ -734,7 +734,7 @@
       });
     }
     const st = dev.state;
-    const hasSkip = st.skipMode === 'aniskip_op' || st.skipMode === 'intro' || st.skipMode === 'aniskip_ed' || st.skipMode === 'outro';
+    const hasSkip = st.skipMode === 'aniskip_op' || st.skipMode === 'intro' || st.skipMode === 'sb' || st.skipMode === 'aniskip_ed' || st.skipMode === 'outro';
     const icoEl = bar.querySelector('.smr-ico');
     if (icoEl.dataset.k !== dev.kind) { icoEl.dataset.k = dev.kind; icoEl.innerHTML = icon(dev.kind); }
     bar.querySelector('.smr-title').textContent = st.title || dev.name;

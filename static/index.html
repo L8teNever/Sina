@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261115f">
-<link rel="stylesheet" href="player.css?v=20261115f">
-<link rel="stylesheet" href="tv.css?v=20261115f">
-<link rel="stylesheet" href="mobile.css?v=20261115f">
+<link rel="stylesheet" href="skin.css?v=20261127a">
+<link rel="stylesheet" href="player.css?v=20261127a">
+<link rel="stylesheet" href="tv.css?v=20261127a">
+<link rel="stylesheet" href="mobile.css?v=20261127a">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261115f"></script>
-<script src="shim.js?v=20261115f"></script>
-<script src="player.js?v=20261115f"></script>
-<script src="tv.js?v=20261115f"></script>
+<script src="hls.min.js?v=20261127a"></script>
+<script src="shim.js?v=20261127a"></script>
+<script src="player.js?v=20261127a"></script>
+<script src="tv.js?v=20261127a"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -199,6 +199,7 @@ function epState(slug, season, n, film) {
 const NAV_START = ['#/', 'Start', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'];
 const NAV_ANIME = ['#/anime', 'Anime', 'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z'];
 const NAV_KINO = ['#/kinogo', 'Kino', 'M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z'];
+const NAV_YT = ['#/youtube', 'YouTube', 'M21.58 7.19a2.5 2.5 0 0 0-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42A2.5 2.5 0 0 0 2.42 7.19C2 8.75 2 12 2 12s0 3.25.42 4.81a2.5 2.5 0 0 0 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42a2.5 2.5 0 0 0 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3z'];
 const ANIME_ROUTES = ['anime', 'all', 'popular', 'calendar', 'show', 'episode', 'search'];
 const NAV = [
   NAV_START,
@@ -208,9 +209,9 @@ const NAV = [
   ['#/kalender', 'Kalender', 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z'],
 ];
 function paintNav(route) {
-  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
-  // Im Anime-Bereich: Start + die Anime-Seiten, sonst: Start, Anime, Kino
-  const nav = ANIME_ROUTES.includes(route.name) ? NAV : [NAV_START, NAV_ANIME, NAV_KINO];
+  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || (h === '#/youtube' && (route.name === 'yvideo' || route.name === 'ychannel')) || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/youtube': 'yt', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
+  // Im Anime-Bereich: Start + die Anime-Seiten, sonst: Start, Anime, Kino, YouTube
+  const nav = ANIME_ROUTES.includes(route.name) ? NAV : [NAV_START, NAV_ANIME, NAV_KINO, NAV_YT];
   $('#nav').innerHTML = nav.map(([h, t]) => `<a href="${h}" class="${on(h) ? 'on' : ''}">${t}</a>`).join('');
   $('#bnav').innerHTML = nav.map(([h, t, d]) => `<a href="${h}" class="${on(h) ? 'on' : ''}"><span class="ind">${svg(d)}</span>${t === 'Alle Animes' ? 'Animes' : t}</a>`).join('');
 }
@@ -351,7 +352,7 @@ function recentSection() {
       <b>${esc(r.title)}</b><small>${r.film ? 'Film ' + r.ep : 'S' + r.season + ' · F' + r.ep}</small></a>`).join('')}</div></section>` : '';
 }
 
-// Startseite: wohin willst du? Darunter, was du zuletzt geschaut hast
+// Startseite: wohin willst du (Anime, Kino, YouTube)? Darunter, was du zuletzt geschaut hast
 function viewStart() {
   ++viewSeq;
   const p = PROFILES.find((x) => x.id === P);
@@ -359,7 +360,8 @@ function viewStart() {
     <div class="sina-hub">
       <a class="sina-hub-btn anime" href="#/anime"><span class="ic">${svg(NAV_ANIME[2])}</span><b>Anime</b><small>Serien &amp; Filme von AniWorld</small></a>
       <a class="sina-hub-btn kino" href="#/kinogo"><span class="ic">${svg(NAV_KINO[2])}</span><b>Kino</b><small>Filme von Kinogo</small></a>
-    </div>` + recentSection() + kinoRecentSection();
+      <a class="sina-hub-btn yt" href="#/youtube"><span class="ic">${svg(NAV_YT[2])}</span><b>YouTube</b><small>Videos ohne Konto und Werbung</small></a>
+    </div>` + recentSection() + kinoRecentSection() + ytRecentSection();
   fillCovers(main);
 }
 
@@ -560,6 +562,249 @@ async function viewKinoFilm(id) {
     if (more) { const open = $('.ns-ep-desc').classList.toggle('open'); more.innerHTML = open ? 'Weniger anzeigen' + I.chevUp : 'Mehr anzeigen' + I.chev; }
   };
   paintOpts();
+  start();
+}
+
+// ---------- YouTube ----------
+const YH = { home: '#/youtube', video: (id) => `#/youtube/video/${id}`, channel: (id) => `#/youtube/kanal/${id}`, search: (q) => `#/youtube/suche/${encodeURIComponent(q)}` };
+const yimg = (u) => (u ? '/api/img?u=' + encodeURIComponent(u) : '');
+const fmtDur = (s) => {
+  s = Math.floor(s || 0);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
+};
+const ycard = (v) => {
+  if (v.type === 'channel') {
+    return `<a class="ns-card sina-ycard ch" href="${YH.channel(v.id)}"><div class="cv">${v.avatar ? `<img src="${esc(yimg(v.avatar))}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc((v.name || '?').slice(0, 1))}</span>`}</div>
+      <b>${esc(v.name)}</b><small>${esc([v.handle, v.subs].filter(Boolean).join(' · ') || 'Kanal')}</small></a>`;
+  }
+  const pr = store.get('yprog', {})[v.id];
+  const badge = v.live ? '<span class="sina-ybadge live">LIVE</span>' : v.duration ? `<span class="sina-ybadge">${esc(v.duration)}</span>` : '';
+  const bar = pr && pr.frac > 0.02 && pr.frac < 0.95 ? `<span class="sina-ybar"><i style="width:${Math.round(pr.frac * 100)}%"></i></span>` : '';
+  return `<a class="ns-card sina-ycard ${pr && pr.frac >= 0.95 ? 'seen' : ''}" href="${YH.video(v.id)}">
+    <div class="cv"><img src="${esc(yimg(v.thumb))}" alt="" loading="lazy" decoding="async">${badge}${bar}</div>
+    <b>${esc(v.title)}</b><small>${esc([v.channel, v.views, v.published].filter(Boolean).join(' · '))}</small></a>`;
+};
+function ytRecentSection() {
+  const list = store.get('yrecent', []);
+  return list.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Weiter schauen · YouTube</h2></div><div class="ns-row sina-yrow">${list.map(ycard).join('')}</div></section>` : '';
+}
+// Suchfeld mit Vorschlägen (datalist: geht auch mit Fernbedienung und Handy-Tastatur)
+function ytSearchForm(q) {
+  return `<form class="sina-ksearch" id="ySearch"><label>${I.search}<input type="search" list="ySug" placeholder="Auf YouTube suchen …" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></label><datalist id="ySug"></datalist></form>`;
+}
+function bindYtSearch() {
+  const form = $('#ySearch');
+  if (!form) return;
+  const input = form.querySelector('input'), dl = $('#ySug');
+  let timer = null, seq = 0;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = input.value.trim();
+    location.hash = v ? YH.search(v) : YH.home;
+  });
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const v = input.value.trim();
+    if (v.length < 2) { dl.innerHTML = ''; return; }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      try {
+        const list = await api('yt/suggest', { q: v });
+        if (my === seq) dl.innerHTML = list.map((s) => `<option value="${esc(s)}"></option>`).join('');
+      } catch {}
+    }, 250);
+  });
+}
+
+async function viewYt(q) {
+  const my = ++viewSeq;
+  document.title = (q ? q + ' · ' : '') + 'YouTube – Sina';
+  main.innerHTML = `<h1 class="ns-h1">YouTube</h1><p class="ns-sub">Videos von YouTube, ohne Konto und ohne Werbung</p>
+    ${ytSearchForm(q)}
+    ${q ? '' : ytRecentSection()}
+    <div id="yList">${spinner()}</div>`;
+  bindYtSearch();
+  const box = $('#yList');
+  if (!q) {
+    try {
+      const d = await api('yt/home');
+      if (my !== viewSeq) return;
+      box.innerHTML = d.sections.map((s) => `<section class="ns-sec"><div class="ns-sec-h"><h2>${esc(s.title)}</h2></div><div class="ns-row sina-yrow">${s.items.map(ycard).join('')}</div></section>`).join('');
+    } catch (e) { if (my === viewSeq) box.innerHTML = errBox(e); }
+    return;
+  }
+  let cont = null;
+  const load = async () => {
+    try {
+      const d = cont ? await api('yt/search', { cont }) : await api('yt/search', { q });
+      if (my !== viewSeq) return;
+      cont = d.cont || null;
+      const html = d.items.map(ycard).join('');
+      const grid = box.querySelector('.ns-grid');
+      if (grid) grid.insertAdjacentHTML('beforeend', html);
+      else box.innerHTML = `<section class="ns-sec"><div class="ns-sec-h"><h2>Treffer für „${esc(q)}“</h2></div>${d.items.length ? `<div class="ns-grid sina-ygrid">${html}</div>` : `<div class="ns-empty">${I.search}Nichts gefunden.</div>`}</section>`;
+      const more = box.querySelector('[data-y="more"]');
+      if (more) more.remove();
+      if (cont && d.items.length) box.insertAdjacentHTML('beforeend', `<div class="sina-row" style="justify-content:center"><button class="ns-tonal" data-y="more">Mehr laden</button></div>`);
+    } catch (e) { if (my === viewSeq) { if (box.querySelector('.ns-grid')) (window.sinaToast && sinaToast(e.message)); else box.innerHTML = errBox(e); } }
+  };
+  main.onclick = (e) => {
+    const b = e.target.closest('[data-y="more"]');
+    if (b) { b.disabled = true; b.textContent = 'Lädt …'; load(); }
+  };
+  load();
+}
+
+async function viewYtChannel(id) {
+  const my = ++viewSeq;
+  main.innerHTML = spinner();
+  let c;
+  try { c = await api('yt/channel', { id }); } catch (e) { if (my === viewSeq) main.innerHTML = errBox(e); return; }
+  if (my !== viewSeq) return;
+  document.title = c.name + ' – Sina';
+  let cont = c.cont || null;
+  main.innerHTML = `${c.banner ? `<div class="sina-ybanner"><img src="${esc(yimg(c.banner))}" alt="" decoding="async"></div>` : ''}
+    <div class="sina-ychead">${c.avatar ? `<img src="${esc(yimg(c.avatar))}" alt="" decoding="async">` : ''}<div><h1 class="ns-h1">${esc(c.name)}</h1><p class="ns-sub">${esc([c.handle, c.subs].filter(Boolean).join(' · '))}</p></div></div>
+    ${c.description ? `<p class="ns-ep-sub ns-ep-desc">${esc(c.description)}</p>${c.description.length > 160 ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
+    <section class="ns-sec"><div class="ns-sec-h"><h2>Videos</h2></div><div id="yList">${c.items.length ? `<div class="ns-grid sina-ygrid">${c.items.map(ycard).join('')}</div>` : `<div class="ns-empty">${I.tv}Keine Videos.</div>`}</div></section>`;
+  const box = $('#yList');
+  const addMore = () => { if (cont) box.insertAdjacentHTML('beforeend', `<div class="sina-row" style="justify-content:center"><button class="ns-tonal" data-y="more">Mehr laden</button></div>`); };
+  addMore();
+  main.onclick = async (e) => {
+    const more = e.target.closest('[data-ns="epdesc"]');
+    if (more) { const open = $('.ns-ep-desc').classList.toggle('open'); more.innerHTML = open ? 'Weniger anzeigen' + I.chevUp : 'Mehr anzeigen' + I.chev; return; }
+    const b = e.target.closest('[data-y="more"]');
+    if (!b) return;
+    b.disabled = true; b.textContent = 'Lädt …';
+    try {
+      const d = await api('yt/channel', { id, cont });
+      if (my !== viewSeq) return;
+      cont = d.cont || null;
+      b.parentElement.remove();
+      box.querySelector('.ns-grid').insertAdjacentHTML('beforeend', d.items.map(ycard).join(''));
+      addMore();
+    } catch (err) { b.disabled = false; b.textContent = 'Mehr laden'; if (window.sinaToast) sinaToast(err.message); }
+  };
+}
+
+async function viewYtVideo(id) {
+  const my = ++viewSeq;
+  main.innerHTML = spinner();
+  let v;
+  try { v = await api('yt/video', { id }); } catch (e) { if (my === viewSeq) main.innerHTML = errBox(e); return; }
+  if (my !== viewSeq) return;
+  document.title = v.title + ' – Sina';
+  const ch = v.channel || {};
+  const meta = [v.views, v.date].filter(Boolean).join(' · ');
+  const related = v.related || [];
+  const next = related[0] || null;
+  main.innerHTML = `<div class="ns-watch">
+    <div>
+      <div class="ns-crumb">${ch.avatar ? `<img src="${esc(yimg(ch.avatar))}" alt="" decoding="async" style="border-radius:50%">` : ''}<a href="${ch.id ? YH.channel(ch.id) : YH.home}"><b>${esc(ch.name || 'YouTube')}</b><small>${esc(ch.subs || 'YouTube')}</small></a></div>
+      <div class="ns-player"><div class="ns-player-ph" id="ph"><img src="${esc(yimg(v.thumb))}" alt="" decoding="async" onerror="this.src='${esc(yimg('https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'))}'"><div class="sina-ph-msg" id="phmsg"></div></div><div class="inSiteWebStream" data-a16-active="true" id="stream"></div></div>
+      <h1 class="ns-ep-title">${esc(v.title)}</h1>
+      ${meta ? `<p class="ns-ep-sub">${esc(meta)}${v.length ? ' · ' + fmtDur(v.length) : ''}${v.live ? ' · LIVE' : ''}</p>` : ''}
+      ${v.description ? `<p class="ns-ep-sub ns-ep-desc">${esc(v.description)}</p>${v.description.length > 160 ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
+      <div class="ns-ep-acts">
+        ${ch.id ? `<a class="ns-tonal" href="${YH.channel(ch.id)}">Zum Kanal</a>` : ''}
+        <span class="sp"></span>
+        <button class="ns-tonal" id="castEp" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg><span>Auf anderem Gerät weiter schauen</span></button>
+      </div>
+      <div class="ns-opts" id="opts"></div>
+    </div>
+    <aside class="ns-side">
+      <div class="ns-side-h"><b>Als Nächstes</b><div class="ns-muted">${related.length} ähnliche Videos</div></div>
+      <div class="sina-yrel">${related.map(ycard).join('')}</div>
+    </aside></div>`;
+  if (typeof sinaEpisodeRendered === 'function') sinaEpisodeRendered();
+
+  const ctx = () => ({
+    series: v.title, season: 1, episode: 1, movie: true, youtube: true, title: ch.name || '', epLabel: 'YouTube', prev: null,
+    next: next ? { href: YH.video(next.id), label: next.title } : null,
+  });
+  window.__sinaCtx = ctx();
+  if (typeof window.__sinaRemoteChanged === 'function') window.__sinaRemoteChanged();
+  const card = { type: 'video', id, title: v.title, channel: ch.name || '', thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg', duration: v.length ? fmtDur(v.length) : null, live: !!v.live };
+  window.__sinaOnProgress = (dta) => {
+    if (!dta || !dta.duration || v.live) return;
+    const prog = store.get('yprog', {});
+    prog[id] = { pos: dta.position, frac: Math.min(1, dta.position / dta.duration), at: Date.now() };
+    // YouTube sammelt schnell viele Einträge: nur die neuesten 200 behalten (der Profil-Stand hat eine Obergrenze)
+    const keys = Object.keys(prog);
+    if (keys.length > 200) for (const x of keys.sort((a, b) => prog[a].at - prog[b].at).slice(0, keys.length - 200)) delete prog[x];
+    store.set('yprog', prog);
+    store.set('yrecent', [card, ...store.get('yrecent', []).filter((r) => r.id !== id)].slice(0, 14));
+  };
+  window.__sinaOnProgressKeep = window.__sinaOnProgress;
+
+  // Kapitel und SponsorBlock-Abschnitte
+  let segments = [];
+  const paintOpts = () => {
+    const chs = v.chapters || [];
+    $('#opts').innerHTML = `
+      ${chs.length ? `<div><h3>Kapitel</h3><div class="row">${chs.map((c) => `<button class="ns-chip" data-seek="${c.start}">${fmtDur(c.start)} ${esc(c.title)}</button>`).join('')}</div></div>` : ''}
+      ${segments.length ? `<div><h3>SponsorBlock</h3><div class="row">${segments.map((s) => `<button class="ns-chip" data-seek="${s.end}">${esc(s.label)} ${fmtDur(s.start)}–${fmtDur(s.end)}</button>`).join('')}</div></div>` : ''}`;
+  };
+  paintOpts();
+
+  const ph = $('#ph'), phmsg = $('#phmsg');
+  const say = (html) => { ph.classList.remove('hidden'); ph.style.removeProperty('display'); phmsg.innerHTML = html; };
+  const sayErr = (msg) => say(`<div class="err">${esc(msg)}</div><div class="row"><button class="ns-btn" data-ns="retry">Nochmal</button></div>`);
+
+  function start() {
+    teardown();
+    window.__sinaCtx = ctx();
+    window.__sinaOnProgress = window.__sinaOnProgressKeep;
+    // Sofort setzen, sonst fragt der Player AniSkip nach dem Videotitel; die Abschnitte kommen später dazu
+    window.__sinaSkip = { segments };
+    const mine = player.token;
+    if (v.playError) { sayErr(v.playError); return; }
+    say(`<div class="spin"></div><b>Video wird geladen …</b>`);
+    api('yt/sponsor', { id }).then((d) => {
+      if (mine !== player.token) return;
+      segments = d.segments || [];
+      window.__sinaSkip = { segments };
+      paintOpts();
+    }).catch(() => {});
+    api('yt/stream', { id }).then((s) => {
+      if (mine !== player.token) return;
+      const holder = $('#stream');
+      holder.innerHTML = '';
+      const el = document.createElement('video');
+      el.setAttribute('playsinline', '');
+      holder.appendChild(el);
+      player.video = el;
+      const ok = () => { ph.classList.add('hidden'); el.play().catch(() => {}); };
+      if (window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ maxBufferLength: 60, enableWorker: true });
+        player.hls = hls;
+        el.__hlsInstance = hls;
+        hls.loadSource(s.m3u8);
+        hls.attachMedia(el);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => { el.muted = false; ok(); });
+        let netTries = 0;
+        hls.on(Hls.Events.ERROR, (_e, e) => {
+          if (!e.fatal) return;
+          if (e.type === Hls.ErrorTypes.NETWORK_ERROR && netTries++ < 3) hls.startLoad();
+          else if (e.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+          else sayErr('Der Stream ist nicht erreichbar (' + (e.details || 'Fehler') + ').');
+        });
+      } else {
+        el.src = s.m3u8;
+        el.addEventListener('loadedmetadata', ok, { once: true });
+      }
+    }).catch((e) => { if (mine === player.token) sayErr(e.message); });
+  }
+
+  main.onclick = (e) => {
+    const t = e.target;
+    const sk = t.closest('[data-seek]');
+    if (sk && player.video) { player.video.currentTime = +sk.dataset.seek; player.video.play().catch(() => {}); return; }
+    if (t.closest('[data-ns="retry"]')) { v.playError = null; start(); return; }
+    const more = t.closest('[data-ns="epdesc"]');
+    if (more) { const open = $('.ns-ep-desc').classList.toggle('open'); more.innerHTML = open ? 'Weniger anzeigen' + I.chevUp : 'Mehr anzeigen' + I.chev; }
+  };
   start();
 }
 
@@ -1251,6 +1496,12 @@ function parseRoute() {
     if (parts[1] === 'c' && parts[2]) return { name: 'kino', cat: parts[2] };
     return { name: 'kino' };
   }
+  if (parts[0] === 'youtube') {
+    if (parts[1] === 'video' && parts[2]) return { name: 'yvideo', id: parts[2] };
+    if (parts[1] === 'kanal' && parts[2]) return { name: 'ychannel', id: parts[2] };
+    if (parts[1] === 'suche' && parts[2]) return { name: 'yt', q: parts.slice(2).join('/') };
+    return { name: 'yt' };
+  }
   if (parts[0] === 'search' && parts[1]) return { name: 'search', q: parts.slice(1).join('/') };
   if (parts[0] === 'animes') return { name: 'all' };
   if (parts[0] === 'beliebt') return { name: 'popular' };
@@ -1283,6 +1534,9 @@ function route() {
   if (r.name === 'anime') return viewHome();
   if (r.name === 'kino') return viewKino(r.cat || '', r.q || '');
   if (r.name === 'kfilm') return viewKinoFilm(r.id);
+  if (r.name === 'yt') return viewYt(r.q || '');
+  if (r.name === 'yvideo') return viewYtVideo(r.id);
+  if (r.name === 'ychannel') return viewYtChannel(r.id);
   if (r.name === 'search') return viewSearch(r.q);
   if (r.name === 'all') return viewAll();
   if (r.name === 'popular') return viewPopular();

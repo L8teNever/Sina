@@ -576,8 +576,8 @@
           if (!chrome.runtime.lastError && res && res.ok && res.result) {
             const ctx = res.result;
             if (ctx.series) {
-              const epStr = ctx.movie ? 'Film ' + ctx.episode : 'S' + String(ctx.season).padStart(2, '0') + 'E' + String(ctx.episode).padStart(3, '0');
-              a16Title.textContent = ctx.series + ' ' + epStr + (ctx.title ? ' · ' + ctx.title : '');
+              const epStr = ctx.youtube ? '' : ctx.movie ? 'Film ' + ctx.episode : 'S' + String(ctx.season).padStart(2, '0') + 'E' + String(ctx.episode).padStart(3, '0');
+              a16Title.textContent = ctx.series + (epStr ? ' ' + epStr : '') + (ctx.title ? ' · ' + ctx.title : '');
               return;
             }
           }
@@ -1792,6 +1792,20 @@
 
       const cur = video.currentTime;
       const dur = video.duration;
+
+      // YouTube: nur die SponsorBlock-Abschnitte, kein AniSkip und kein Algorithmus
+      if (sbSegments()) {
+        const seg = sbSegmentAt(cur);
+        if (seg) {
+          currentSkipMode = 'sb';
+          txtSkipBtn.innerHTML = `${seg.label || 'Abschnitt'} überspringen <span class="a16-skip-badge a16-skip-badge-db" title="Quelle: SponsorBlock">SponsorBlock</span> (bis ${formatTime(seg.end)}) [I]`;
+          btnSkipIntro.classList.remove('hidden');
+        } else {
+          currentSkipMode = null;
+          btnSkipIntro.classList.add('hidden');
+        }
+        return done();
+      }
       const hasDbSkips = !!(aniSkipTimes && (aniSkipTimes.op || aniSkipTimes.ed));
 
       // 1. Wenn Datenbank-Skips für diese Folge existieren: IMMER NUR DIE AUS DER DATENBANK ANZEIGEN!
@@ -1843,8 +1857,30 @@
       done();
     }
 
+    // SponsorBlock-Abschnitte (setzt die YouTube-Seite als window.__sinaSkip = { segments: [...] })
+    function sbSegments() {
+      const s = window.__sinaSkip;
+      return s && Array.isArray(s.segments) ? s.segments : null;
+    }
+    function sbSegmentAt(t) {
+      return (sbSegments() || []).find((x) => t >= x.start && t < x.end - 0.5) || null;
+    }
+
     function skipIntroAction() {
       if (!video || !video.duration) return;
+      if (sbSegments()) {
+        const seg = sbSegmentAt(video.currentTime);
+        if (seg) {
+          const target = Math.min(video.duration - 0.5, seg.end);
+          video.currentTime = target;
+          showResumeIndicator(target, (seg.label || 'Abschnitt') + ' übersprungen · [SponsorBlock]');
+        }
+        if (btnSkipIntro) btnSkipIntro.classList.add('hidden');
+        currentSkipMode = null;
+        resetIdleTimer();
+        if (typeof window.__sinaRemoteChanged === 'function') window.__sinaRemoteChanged();
+        return;
+      }
       if (aniSkipTimes && aniSkipTimes.op && video.currentTime < aniSkipTimes.op.endTime) {
         const target = Math.min(video.duration - 5, aniSkipTimes.op.endTime + 0.5);
         video.currentTime = target;
@@ -1881,7 +1917,7 @@
     if (btnSkipIntro) {
       btnSkipIntro.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (currentSkipMode === 'aniskip_op' || currentSkipMode === 'intro') {
+        if (currentSkipMode === 'aniskip_op' || currentSkipMode === 'intro' || currentSkipMode === 'sb') {
           skipIntroAction();
         } else if (currentSkipMode === 'aniskip_ed' || currentSkipMode === 'outro') {
           skipOutroAction();

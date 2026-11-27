@@ -1033,18 +1033,19 @@ html.nina-skin-on::-webkit-scrollbar-button, #nina-skin ::-webkit-scrollbar-butt
   #nina-skin .ns-watch .ns-player { aspect-ratio: auto !important; height: calc(100vh - 20px); height: calc(100dvh - 20px); max-width: none; }
 }
 
-/* Startseite: Auswahl Anime / Kino */
-#nina-skin .sina-hub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 6px 0 28px; }
+/* Startseite: Auswahl Anime / Kino / YouTube */
+#nina-skin .sina-hub { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 6px 0 28px; }
 #nina-skin .sina-hub-btn { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 22px; min-height: 150px; justify-content: flex-end; border-radius: var(--r-xl); overflow: hidden;
   background: var(--surface-c-high); color: var(--on-surface); transition: border-radius .35s var(--spring), transform .25s var(--spring); }
 #nina-skin .sina-hub-btn.anime { background: var(--primary-container); color: var(--on-primary-container); }
 #nina-skin .sina-hub-btn.kino { background: var(--secondary-container); color: var(--on-secondary-container); }
+#nina-skin .sina-hub-btn.yt { background: var(--tertiary-container); color: var(--on-tertiary-container); }
 #nina-skin .sina-hub-btn:hover, #nina-skin .sina-hub-btn:focus-visible { border-radius: 40px; transform: scale(1.02); outline: 0; }
 #nina-skin .sina-hub-btn .ic { position: absolute; top: 18px; left: 20px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 18px; background: rgba(255,255,255,.14); }
 #nina-skin .sina-hub-btn .ic svg { width: 28px; height: 28px; fill: currentColor; }
 #nina-skin .sina-hub-btn b { font-size: 24px; font-weight: 700; }
 #nina-skin .sina-hub-btn small { font-size: 13px; opacity: .8; }
-@media (max-width: 760px) { #nina-skin .sina-hub { gap: 10px; } #nina-skin .sina-hub-btn { min-height: 132px; padding: 16px; } #nina-skin .sina-hub-btn b { font-size: 20px; } }
+@media (max-width: 760px) { #nina-skin .sina-hub { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); } #nina-skin .sina-hub-btn.yt { grid-column: 1 / -1; min-height: 96px; } #nina-skin .sina-hub-btn { min-height: 132px; padding: 16px; } #nina-skin .sina-hub-btn b { font-size: 20px; } }
 
 /* Kino */
 #nina-skin .sina-ksearch { margin: 4px 0 14px; max-width: 620px; }
@@ -1074,3 +1075,28 @@ html.nina-skin-on::-webkit-scrollbar-button, #nina-skin ::-webkit-scrollbar-butt
 #nina-skin .sina-switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 14px; }
 #nina-skin .sina-switch input { width: 20px; height: 20px; accent-color: var(--primary); }
 #nina-skin .sina-input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--outline-variant, #444); background: var(--surface-c); color: inherit; font-size: 15px; }
+
+/* YouTube: breite Karten (16:9), Länge und Fortschritt auf dem Bild */
+#nina-skin .sina-ycard .cv { aspect-ratio: 16 / 9; }
+#nina-skin .sina-ycard.ch .cv { aspect-ratio: 1; border-radius: 50%; max-width: 160px; margin: 0 auto; }
+#nina-skin .sina-ycard.ch b, #nina-skin .sina-ycard.ch small { text-align: center; }
+#nina-skin .sina-ybadge { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.78); color: #fff; font-size: 12px; font-weight: 600; }
+#nina-skin .sina-ybadge.live { background: #c62828; }
+#nina-skin .sina-ybar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.3); }
+#nina-skin .sina-ybar i { display: block; height: 100%; background: var(--primary); }
+#nina-skin .ns-row.sina-yrow { grid-auto-columns: 280px; }
+#nina-skin .ns-grid.sina-ygrid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+#nina-skin .sina-yrel { display: grid; gap: 14px; padding: 4px 2px; }
+#nina-skin .sina-yrel .sina-ycard { display: grid; grid-template-columns: 150px 1fr; gap: 0 10px; align-items: start; }
+#nina-skin .sina-yrel .sina-ycard .cv { grid-row: span 2; }
+#nina-skin .sina-yrel .sina-ycard b { margin-top: 0; font-size: 13px; }
+#nina-skin .sina-ybanner { margin: -4px 0 14px; border-radius: var(--r-xl); overflow: hidden; aspect-ratio: 6 / 1; background: var(--surface-c-high); }
+#nina-skin .sina-ybanner img { width: 100%; height: 100%; object-fit: cover; }
+#nina-skin .sina-ychead { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+#nina-skin .sina-ychead img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex: none; }
+#nina-skin .sina-ychead .ns-h1 { margin: 0; }
+@media (max-width: 760px) {
+  #nina-skin .ns-row.sina-yrow { grid-auto-columns: 220px; }
+  #nina-skin .ns-grid.sina-ygrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  #nina-skin .sina-ychead img { width: 56px; height: 56px; }
+}
