@@ -209,7 +209,11 @@ pub async fn put_state(State(_st): State<Arc<AppState>>, Query(q): Query<Q>, bod
     let d = dir();
     let write = || -> std::io::Result<()> {
         fs::create_dir_all(&d)?;
-        let tmp = d.join(format!(".{id}.tmp"));
+        // Eigene Zwischendatei pro Speicherung: speichern zwei Geräte gleichzeitig, nimmt sonst die eine der
+        // anderen die Datei unterm rename weg („No such file or directory“).
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = d.join(format!(".{id}.{}.{n}.tmp", std::process::id()));
         let mut f = fs::File::create(&tmp)?;
         f.write_all(Value::Object(map.clone()).to_string().as_bytes())?;
         f.sync_all()?;

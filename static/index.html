@@ -422,7 +422,8 @@ async function viewKinoFilm(id) {
   document.title = f.title + ' – Sina';
   const meta = [f.year, f.country, f.duration, f.quality].filter(Boolean).join(' · ');
   const rates = [f.kp ? 'KP ' + f.kp : '', f.imdb ? 'IMDb ' + f.imdb : ''].filter(Boolean).join(' · ');
-  const players = f.players.filter((x) => x.ok);
+  // Alle Player zeigen (bekannte zuerst) – Sina probiert beim Abspielen selbst, welcher einen Stream liefert
+  const players = [...f.players.filter((x) => x.ok), ...f.players.filter((x) => !x.ok)];
   main.innerHTML = `<div class="ns-watch">
     <div>
       <div class="ns-crumb">${f.img ? `<img src="${esc(kimg(f.img))}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<a href="${KH.cat('')}"><b>Kino</b><small>${esc(meta)}</small></a></div>
@@ -485,8 +486,9 @@ async function viewKinoFilm(id) {
     const mine = player.token;
     if (!src) { sayErr(f.serial ? 'Serien von Kinogo kann Sina noch nicht abspielen.' : 'Für diesen Film gibt es keinen Player, den Sina abspielen kann.'); return; }
     say(`<div class="spin"></div><b>Film wird geladen …</b>`);
-    api('kino/stream', { src }).then((s) => {
+    api('kino/stream', { id, src }).then((s) => {
       if (mine !== player.token) return;
+      if (s.src && s.src !== src) { src = s.src; paintOpts(); }  // anderer Player hat geklappt
       const holder = $('#stream');
       holder.innerHTML = '';
       const v = document.createElement('video');

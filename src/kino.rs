@@ -26,6 +26,15 @@ const T_LIST: Duration = Duration::from_secs(1800);
 const T_FILM: Duration = Duration::from_secs(3600);
 const T_STREAM: Duration = Duration::from_secs(600);
 
+/// Player derselben Familie („player-venom“, liefert `hls: "…/master.m3u8"` direkt in der Seite).
+/// Kinogo wechselt die Adresse ab und zu (bis Nov. 2026 nextembed.ws, dann datavex.ws) – darum zusätzlich
+/// am Seiteninhalt erkannt, siehe `stream`.
+const VENOM_HOSTS: [&str; 2] = ["nextembed.ws", "datavex.ws"];
+
+fn is_venom(host: &str) -> bool {
+    VENOM_HOSTS.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+}
+
 static FILM_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/(\d+-[a-z0-9-]+)\.html").unwrap());
 static HLS_URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?:hls|file)\s*:\s*["'](https://[^"']+\.m3u8[^"']*)["']"#).unwrap());
@@ -166,7 +175,7 @@ pub fn parse_film(html: &str) -> Option<Value> {
         .filter_map(|li| {
             let src = abs(li.value().attr("data-src")?);
             let host = Url::parse(&src).ok()?.host_str()?.to_string();
-            Some(json!({ "name": text(li), "src": src, "host": host, "ok": host.ends_with("nextembed.ws") }))
+            Some(json!({ "name": text(li), "src": src, "ok": is_venom(&host), "host": host }))
         })
         .collect();
     Some(json!({
@@ -290,37 +299,124 @@ pub async fn film(State(st): St, Query(p): Query<FilmQ>) -> Result<Json<Value>, 
 
 #[derive(Deserialize)]
 pub struct StreamQ {
-    src: String,
+    /// Gewünschter Player (optional, sonst der erste, der klappt)
+    src: Option<String>,
+    /// Film: dann probiert Sina alle Player der Filmseite der Reihe nach
+    id: Option<String>,
+}
+
+/// Reihenfolge zum Ausprobieren: gewünschter Player zuerst, dann bekannte, dann alle übrigen.
+pub fn candidates(players: &[Value], want: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: &str| {
+        if !s.is_empty() && !out.iter().any(|x| x == s) {
+            out.push(s.to_string());
+        }
+    };
+    if let Some(w) = want {
+        push(w);
+    }
+    for p in players.iter().filter(|p| p["ok"] == true) {
+        push(p["src"].as_str().unwrap_or(""));
+    }
+    for p in players {
+        push(p["src"].as_str().unwrap_or(""));
+    }
+    out
+}
+
+/// Ein Player → Stream. Erst direkt (schnell, klappt bei der venom-Familie), sonst im Browser.
+async fn resolve(st: &AppState, src: &str, browser: bool) -> Result<Value, String> {
+    let u = Url::parse(src).ok().filter(|u| u.scheme() == "https" && u.host_str().is_some()).ok_or("ungültige Adresse")?;
+    crate::proxy::check_public(u.as_str()).await?;
+    let key = format!("kino:stream:{u}");
+    if let Some(v) = st.cache.get(&key, T_STREAM) {
+        return Ok(v);
+    }
+    let origin = format!("{}/", u.origin().ascii_serialization());
+    let direct = async {
+        let resp = st
+            .raw
+            .get(u.as_str())
+            .header(USER_AGENT, UA)
+            .header(REFERER, format!("{BASE}/"))
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|e| format!("nicht erreichbar ({})", if e.is_timeout() { "Zeitüberschreitung".to_string() } else { e.to_string() }))?;
+        if !resp.status().is_success() {
+            return Err(format!("antwortet mit {}", resp.status().as_u16()));
+        }
+        let body = resp.text().await.map_err(|_| "leere Antwort".to_string())?;
+        extract_nextembed(&body).ok_or_else(|| "kein Stream in der Seite".to_string())
+    };
+    let m3u8 = match direct.await {
+        Ok(m) => (m, origin),
+        Err(e) if !browser => return Err(e),
+        Err(_) => {
+            let m = st.browser.find_media(u.as_str(), Duration::from_secs(35)).await.map_err(|e| e.message().to_string())?;
+            let found = m.m3u8.ok_or("kein Stream gefunden (nur MP4)")?;
+            let referer = Url::parse(&m.url).map(|x| format!("{}/", x.origin().ascii_serialization())).unwrap_or(origin);
+            (found, referer)
+        }
+    };
+    let v = json!({ "m3u8": m3u8.0, "referer": m3u8.1, "src": u.as_str() });
+    st.cache.put(key, v.clone());
+    Ok(v)
+}
+
+async fn film_players(st: &AppState, id: &str) -> Result<Vec<Value>, ApiError> {
+    let key = format!("kino:film:{id}");
+    let v = match st.cache.get(&key, T_FILM) {
+        Some(v) => v,
+        None => {
+            let html = get_html(st, &format!("/{id}.html"), "video-tabs").await?;
+            let v = parse_film(&html).ok_or_else(|| ApiError::bad_gateway("Die Filmseite konnte ich nicht lesen."))?;
+            st.cache.put(key, v.clone());
+            v
+        }
+    };
+    Ok(v["players"].as_array().cloned().unwrap_or_default())
 }
 
 pub async fn stream(State(st): St, Query(p): Query<StreamQ>) -> Result<Json<Value>, ApiError> {
-    let ok = Url::parse(&p.src)
-        .ok()
-        .filter(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| h == "nextembed.ws" || h.ends_with(".nextembed.ws")));
-    let Some(u) = ok else {
-        return Err(ApiError::bad("Dieser Player wird (noch) nicht unterstützt."));
+    let want = p.src.as_deref().filter(|s| !s.is_empty());
+    let list = match p.id.as_deref() {
+        Some(id) if valid_id(id) => candidates(&film_players(&st, id).await?, want),
+        Some(_) => return Err(ApiError::bad("Ungültige Film-ID")),
+        // Alte Seiten schicken nur den Player: nur die bekannte Familie (kein Browser für beliebige Adressen)
+        None => match want.and_then(|s| Url::parse(s).ok()).filter(|u| u.host_str().is_some_and(is_venom)) {
+            Some(u) => vec![u.to_string()],
+            None => return Err(ApiError::bad("Dieser Player wird (noch) nicht unterstützt.")),
+        },
     };
-    let key = format!("kino:stream:{}", u);
-    if let Some(v) = st.cache.get(&key, T_STREAM) {
-        return Ok(Json(v));
+    if list.is_empty() {
+        return Err(ApiError::bad_gateway("Für diesen Film gibt es auf Kinogo keinen Player."));
     }
-    let resp = st
-        .raw
-        .get(u.as_str())
-        .header(USER_AGENT, UA)
-        .header(REFERER, format!("{BASE}/"))
-        .timeout(Duration::from_secs(20))
-        .send()
-        .await
-        .map_err(|e| ApiError::bad_gateway(format!("Player nicht erreichbar: {e}")))?;
-    if !resp.status().is_success() {
-        return Err(ApiError::bad_gateway(format!("Der Player antwortet mit {}.", resp.status().as_u16())));
+    let mut errors = Vec::new();
+    // Erst alle direkt (schnell), dann – nur falls nötig – einen nach dem anderen im Browser
+    for browser in [false, true] {
+        for src in &list {
+            if browser && Url::parse(src).ok().and_then(|u| u.host_str().map(is_venom)).unwrap_or(false) {
+                continue; // venom-Player gehen direkt oder gar nicht
+            }
+            match resolve(&st, src, browser).await {
+                Ok(v) => return Ok(Json(v)),
+                Err(e) => {
+                    let host = Url::parse(src).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+                    if !browser {
+                        eprintln!("[kino] Player {host}: {e}");
+                    }
+                    errors.push(format!("{host}: {e}"));
+                }
+            }
+        }
+        if p.id.is_none() {
+            break;
+        }
     }
-    let body = resp.text().await.map_err(|_| ApiError::bad_gateway("Leere Antwort vom Player."))?;
-    let m3u8 = extract_nextembed(&body).ok_or_else(|| ApiError::bad_gateway("Im Player habe ich keinen Stream gefunden."))?;
-    let v = json!({ "m3u8": m3u8, "referer": format!("{}/", u.origin().ascii_serialization()) });
-    st.cache.put(key, v.clone());
-    Ok(Json(v))
+    eprintln!("[kino] kein Player lieferte einen Stream: {}", errors.join(" · "));
+    Err(ApiError::bad_gateway(format!("Kein Player lieferte einen Stream ({}).", errors.join(" · "))))
 }
 
 #[cfg(test)]
@@ -365,6 +461,19 @@ mod tests {
         assert_eq!(v["duration"], "1 ч 45 мин");
         assert_eq!(v["players"][1]["ok"], true);
         assert_eq!(v["players"][0]["ok"], false);
+    }
+
+    #[test]
+    fn neue_player_adresse_und_reihenfolge() {
+        assert!(is_venom("api.datavex.ws") && is_venom("nextembed.ws") && !is_venom("cinemar.cc") && !is_venom("evildatavex.ws"));
+        let players = vec![
+            json!({"src": "https://cinemar.cc/embed/1", "ok": false}),
+            json!({"src": "https://api.datavex.ws/embed/movie/479", "ok": true}),
+        ];
+        assert_eq!(candidates(&players, None), vec!["https://api.datavex.ws/embed/movie/479", "https://cinemar.cc/embed/1"]);
+        assert_eq!(candidates(&players, Some("https://cinemar.cc/embed/1"))[0], "https://cinemar.cc/embed/1");
+        let datavex = r#"<script>var p = {hls: "https://h.interkh.com/07/x.mp4/master.m3u8?fckz2=1&t=17", title: "x"}</script>"#;
+        assert_eq!(extract_nextembed(datavex).unwrap(), "https://h.interkh.com/07/x.mp4/master.m3u8?fckz2=1&t=17");
     }
 
     #[test]
