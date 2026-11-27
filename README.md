@@ -64,6 +64,7 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
 - Suche nach Filmen und Serien mit Poster, Jahr, Bewertung, Beschreibung und **allen Streamingdiensten in Deutschland** (Im Abo/Flatrate, Kostenlos/Mediathek, Leihen, Kaufen) samt Logo und Link.
 - **Merkliste und „gesehen“ pro Profil** (`#/filme/merkliste`, Filter: Merkliste / Gesehen / Alle), gespeichert auf dem Server unter `/data/profiles/filme-<profil>.json` (Gast speichert nichts). Das cloudy-Menü (`/menu/filme/`) greift auf dieselbe Liste zu.
 - **Datenquelle:** [TMDB](https://www.themoviedb.org/) (`search/multi`, Details und `watch/providers` für `DE` mit Daten von [JustWatch](https://www.justwatch.com/de)). Den TMDB-Schlüssel (v3-API-Key oder v4-Read-Token) trägt der Admin unter **⚙ Einstellungen → Filme** ein; er wird vor dem Speichern gegen TMDB geprüft und liegt nur in `/data/filme.json` (nie im Repo). Die Anbieter-Angaben werden 12 Stunden zwischengespeichert.
+- **Angebote und direkte Links:** Sina fragt zuerst JustWatch selbst (inoffizielle GraphQL-Schnittstelle `apis.justwatch.com`, ohne Schlüssel). Das ist aktueller als TMDB (bei neuen Filmen fehlt dort oft das Abo, z. B. Netflix) und liefert Links direkt zum Film beim Anbieter, Preise und Qualität. Zugeordnet wird nur über Typ und TMDB-ID. Ist JustWatch nicht erreichbar, ändert die Schnittstelle sich oder gibt es keinen Treffer, gelten die TMDB-Angaben (dann führen die Links zur Übersicht bei TMDB). Angebote 6 Stunden zwischengespeichert.
 
 ## Geräte & Fernbedienung
 
