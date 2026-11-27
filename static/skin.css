@@ -1034,18 +1034,20 @@ html.nina-skin-on::-webkit-scrollbar-button, #nina-skin ::-webkit-scrollbar-butt
 }
 
 /* Startseite: Auswahl Anime / Kino / YouTube */
-#nina-skin .sina-hub { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 6px 0 28px; }
+#nina-skin .sina-hub { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 6px 0 28px; }
+@media (max-width: 1100px) { #nina-skin .sina-hub { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 #nina-skin .sina-hub-btn { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 22px; min-height: 150px; justify-content: flex-end; border-radius: var(--r-xl); overflow: hidden;
   background: var(--surface-c-high); color: var(--on-surface); transition: border-radius .35s var(--spring), transform .25s var(--spring); }
 #nina-skin .sina-hub-btn.anime { background: var(--primary-container); color: var(--on-primary-container); }
 #nina-skin .sina-hub-btn.kino { background: var(--secondary-container); color: var(--on-secondary-container); }
 #nina-skin .sina-hub-btn.yt { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+#nina-skin .sina-hub-btn.filme { background: hsl(calc(var(--h) + 180) 28% 28%); color: hsl(calc(var(--h) + 180) 50% 90%); }
 #nina-skin .sina-hub-btn:hover, #nina-skin .sina-hub-btn:focus-visible { border-radius: 40px; transform: scale(1.02); outline: 0; }
 #nina-skin .sina-hub-btn .ic { position: absolute; top: 18px; left: 20px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 18px; background: rgba(255,255,255,.14); }
 #nina-skin .sina-hub-btn .ic svg { width: 28px; height: 28px; fill: currentColor; }
 #nina-skin .sina-hub-btn b { font-size: 24px; font-weight: 700; }
 #nina-skin .sina-hub-btn small { font-size: 13px; opacity: .8; }
-@media (max-width: 760px) { #nina-skin .sina-hub { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); } #nina-skin .sina-hub-btn.yt { grid-column: 1 / -1; min-height: 96px; } #nina-skin .sina-hub-btn { min-height: 132px; padding: 16px; } #nina-skin .sina-hub-btn b { font-size: 20px; } }
+@media (max-width: 760px) { #nina-skin .sina-hub { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); } #nina-skin .sina-hub-btn { min-height: 120px; padding: 16px; } #nina-skin .sina-hub-btn b { font-size: 20px; } }
 
 /* Kino */
 #nina-skin .sina-ksearch { margin: 4px 0 14px; max-width: 620px; }
@@ -1113,3 +1115,30 @@ html.nina-skin-on::-webkit-scrollbar-button, #nina-skin ::-webkit-scrollbar-butt
 
 /* Kinogo down: Hinweis über dem gemerkten Stand */
 #nina-skin .sina-stale { margin: 0 0 16px; }
+
+/* Filme: Titelseite, Anbieter, Merkliste */
+#nina-skin .sina-fbadge { position: absolute; left: 8px; top: 8px; padding: 2px 8px; border-radius: 99px; background: var(--primary-container); color: var(--on-primary-container); font-size: 11px; font-weight: 700; }
+#nina-skin .sina-fbadge.seen { background: rgba(0,0,0,.7); color: #fff; }
+#nina-skin .sina-ftitle { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; }
+#nina-skin .sina-fposter img { width: 100%; border-radius: var(--r-l); display: block; }
+#nina-skin .sina-ftitle .ns-ep-desc.open { -webkit-line-clamp: unset; max-height: none; }
+#nina-skin .sina-prov { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--outline-variant, #333); }
+#nina-skin .sina-prov > span { font-size: 13px; color: var(--on-surface-variant); }
+#nina-skin .sina-prov > div { display: flex; flex-wrap: wrap; gap: 10px; }
+#nina-skin .sina-provi { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 12px; background: var(--surface-c-high); }
+#nina-skin .sina-provi img { width: 32px; height: 32px; border-radius: 8px; }
+#nina-skin .sina-provi small { font-size: 13px; }
+#nina-skin .sina-provlink { margin-top: 12px; }
+#nina-skin .sina-provnote { font-size: 12px; margin-top: 6px; }
+#nina-skin .sina-tmdb { margin-top: 28px; font-size: 12px; color: var(--on-surface-variant); }
+#nina-skin .sina-tmdb a { color: inherit; text-decoration: underline; }
+#nina-skin .sina-flist { display: grid; gap: 12px; }
+#nina-skin .sina-fitem { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; padding: 8px; border-radius: var(--r-l); background: var(--surface-c); }
+#nina-skin .sina-fitem:hover, #nina-skin .sina-fitem:focus-visible { background: var(--surface-c-high); outline: 0; }
+#nina-skin .sina-fitem .cv { width: 64px; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--surface-c-high); }
+#nina-skin .sina-fitem .cv img { width: 100%; height: 100%; object-fit: cover; }
+#nina-skin .sina-fitem .tx { display: grid; gap: 4px; min-width: 0; }
+#nina-skin .sina-fitem .tx small { color: var(--on-surface-variant); }
+#nina-skin .sina-fitem .pv { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#nina-skin .sina-fitem .pv img { width: 28px; height: 28px; border-radius: 7px; }
+@media (max-width: 760px) { #nina-skin .sina-ftitle { grid-template-columns: 1fr; } #nina-skin .sina-fposter { max-width: 200px; } }

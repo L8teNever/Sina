@@ -261,7 +261,10 @@ pub async fn img(State(st): State<Arc<AppState>>, Query(q): Query<ImgQ>) -> Resp
         if host.is_empty() {
             return plain(StatusCode::BAD_REQUEST, "Ungültige Adresse");
         }
-        if crate::yt::is_image_host(host) {
+        if host == "image.tmdb.org" && parsed.as_ref().is_some_and(|x| x.path().starts_with("/t/p/")) {
+            // Poster und Anbieter-Logos von TMDB (Filme)
+            (u.to_string(), "https://www.themoviedb.org/".to_string())
+        } else if crate::yt::is_image_host(host) {
             // Vorschaubilder und Kanalbilder von YouTube
             (u.to_string(), "https://www.youtube.com/".to_string())
         } else if Some(host) == Url::parse(crate::kino::BASE).ok().as_ref().and_then(|b| b.host_str()) {

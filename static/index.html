@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127c">
-<link rel="stylesheet" href="player.css?v=20261127c">
-<link rel="stylesheet" href="tv.css?v=20261127c">
-<link rel="stylesheet" href="mobile.css?v=20261127c">
+<link rel="stylesheet" href="skin.css?v=20261127d">
+<link rel="stylesheet" href="player.css?v=20261127d">
+<link rel="stylesheet" href="tv.css?v=20261127d">
+<link rel="stylesheet" href="mobile.css?v=20261127d">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127c"></script>
-<script src="shim.js?v=20261127c"></script>
-<script src="player.js?v=20261127c"></script>
-<script src="tv.js?v=20261127c"></script>
+<script src="hls.min.js?v=20261127d"></script>
+<script src="shim.js?v=20261127d"></script>
+<script src="player.js?v=20261127d"></script>
+<script src="tv.js?v=20261127d"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -200,6 +200,7 @@ const NAV_START = ['#/', 'Start', 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z'];
 const NAV_ANIME = ['#/anime', 'Anime', 'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z'];
 const NAV_KINO = ['#/kinogo', 'Kino', 'M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z'];
 const NAV_YT = ['#/youtube', 'YouTube', 'M21.58 7.19a2.5 2.5 0 0 0-1.77-1.77C18.25 5 12 5 12 5s-6.25 0-7.81.42A2.5 2.5 0 0 0 2.42 7.19C2 8.75 2 12 2 12s0 3.25.42 4.81a2.5 2.5 0 0 0 1.77 1.77C5.75 19 12 19 12 19s6.25 0 7.81-.42a2.5 2.5 0 0 0 1.77-1.77C22 15.25 22 12 22 12s0-3.25-.42-4.81zM10 15V9l5.2 3z'];
+const NAV_FILME = ['#/filme', 'Filme', 'M19.65 6.5 18.1 2.9 13.5 4.5l1.55 3.6zM12.4 4.9 7.8 6.5l1.55 3.6 4.6-1.6zm-5.7 2L3.85 7.9 4.5 9.6l3.75-1.3zM3 11v9c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-9zm6 8v-6l5 3z'];
 const ANIME_ROUTES = ['anime', 'all', 'popular', 'calendar', 'show', 'episode', 'search'];
 const NAV = [
   NAV_START,
@@ -209,9 +210,9 @@ const NAV = [
   ['#/kalender', 'Kalender', 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z'],
 ];
 function paintNav(route) {
-  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || (h === '#/youtube' && (route.name === 'yvideo' || route.name === 'ychannel')) || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/youtube': 'yt', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
+  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || (h === '#/youtube' && (route.name === 'yvideo' || route.name === 'ychannel')) || (h === '#/filme' && (route.name === 'ftitle' || route.name === 'flist')) || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/youtube': 'yt', '#/filme': 'filme', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
   // Im Anime-Bereich: Start + die Anime-Seiten, sonst: Start, Anime, Kino, YouTube
-  const nav = ANIME_ROUTES.includes(route.name) ? NAV : [NAV_START, NAV_ANIME, NAV_KINO, NAV_YT];
+  const nav = ANIME_ROUTES.includes(route.name) ? NAV : [NAV_START, NAV_ANIME, NAV_KINO, NAV_YT, NAV_FILME];
   $('#nav').innerHTML = nav.map(([h, t]) => `<a href="${h}" class="${on(h) ? 'on' : ''}">${t}</a>`).join('');
   $('#bnav').innerHTML = nav.map(([h, t, d]) => `<a href="${h}" class="${on(h) ? 'on' : ''}"><span class="ind">${svg(d)}</span>${t === 'Alle Animes' ? 'Animes' : t}</a>`).join('');
 }
@@ -361,6 +362,7 @@ function viewStart() {
       <a class="sina-hub-btn anime" href="#/anime"><span class="ic">${svg(NAV_ANIME[2])}</span><b>Anime</b><small>Serien &amp; Filme von AniWorld</small></a>
       <a class="sina-hub-btn kino" href="#/kinogo"><span class="ic">${svg(NAV_KINO[2])}</span><b>Kino</b><small>Filme von Kinogo</small></a>
       <a class="sina-hub-btn yt" href="#/youtube"><span class="ic">${svg(NAV_YT[2])}</span><b>YouTube</b><small>Videos ohne Konto und Werbung</small></a>
+      <a class="sina-hub-btn filme" href="#/filme"><span class="ic">${svg(NAV_FILME[2])}</span><b>Filme</b><small>Wo läuft was? Merkliste</small></a>
     </div>` + recentSection() + kinoRecentSection() + ytRecentSection();
   fillCovers(main);
 }
@@ -831,6 +833,155 @@ async function viewYtVideo(id) {
   start();
 }
 
+// ---------- Filme (wo läuft was – TMDB, Streaming-Daten von JustWatch) ----------
+const FH = { home: '#/filme', search: (q) => `#/filme/suche/${encodeURIComponent(q)}`, title: (t, id) => `#/filme/titel/${t}/${id}`, list: (f) => `#/filme/liste${f ? '/' + f : ''}` };
+const tmdbImg = (path, size) => (path ? '/api/img?u=' + encodeURIComponent('https://image.tmdb.org/t/p/' + (size || 'w342') + path) : '');
+const FILME_HINWEIS = `<p class="sina-tmdb">Daten von <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>, Streaming-Angaben von <a href="https://www.justwatch.com/de" target="_blank" rel="noopener">JustWatch</a>. Sina nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert.</p>`;
+// Merkliste/gesehen pro Profil liegt auf dem Server (auch das cloudy-Menü schreibt dort). Gast speichert nichts.
+let filmeList = null;
+async function loadFilmeList(force) {
+  if (!force && filmeList && filmeList.p === P) return filmeList.map;
+  const map = {};
+  if (profile().saved) {
+    try { const d = await api('filme/liste', { p: P }); for (const e of d.items) map[e.type + ':' + e.id] = e; } catch {}
+  }
+  filmeList = { p: P, map };
+  return map;
+}
+async function setFilmeFlag(t, flag, on) {
+  if (!profile().saved) { if (window.sinaToast) sinaToast('Im Gast-Profil wird nichts gespeichert.'); return null; }
+  const r = await fetch('/api/filme/liste?p=' + encodeURIComponent(P), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: t.type, id: t.id, title: t.title || '', year: t.year || '', poster: t.poster || null, [flag]: on }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Speichern fehlgeschlagen');
+  filmeList = { p: P, map: Object.fromEntries(j.items.map((e) => [e.type + ':' + e.id, e])) };
+  return filmeList.map;
+}
+const fcard = (t, mine) => {
+  const e = mine && mine[t.type + ':' + t.id];
+  const badge = e ? (e.gesehen ? '<span class="sina-fbadge seen">Gesehen</span>' : e.merken ? '<span class="sina-fbadge">Merkliste</span>' : '') : '';
+  return `<a class="ns-card ${e && e.gesehen ? 'seen' : ''}" href="${FH.title(t.type, t.id)}">
+    <div class="cv">${t.poster ? `<img src="${esc(tmdbImg(t.poster))}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc((t.title || '?').slice(0, 1))}</span>`}${badge}</div>
+    <b>${esc(t.title)}</b><small>${esc([t.year, t.type === 'tv' ? 'Serie' : 'Film'].filter(Boolean).join(' · '))}</small></a>`;
+};
+const provRow = (label, list) => (list && list.length ? `<div class="sina-prov"><span>${label}</span><div>${list.map((p) => `<span class="sina-provi" title="${esc(p.name)}">${p.logo ? `<img src="${esc(tmdbImg(p.logo, 'w92'))}" alt="" loading="lazy">` : ''}<small>${esc(p.name)}</small></span>`).join('')}</div></div>` : '');
+const provBlock = (pv) => {
+  if (!pv) return '<p class="ns-muted">Keine Angaben.</p>';
+  const rows = provRow('Im Abo', pv.flatrate) + provRow('Gratis', pv.free) + provRow('Mit Werbung', pv.ads) + provRow('Leihen', pv.rent) + provRow('Kaufen', pv.buy);
+  return (rows || '<p class="ns-muted">Läuft gerade bei keinem Streamingdienst in Deutschland.</p>')
+    + (pv.link ? `<a class="ns-tonal sina-provlink" href="${esc(pv.link)}" target="_blank" rel="noopener">${I.web}Angebote ansehen (TMDB/JustWatch)</a><p class="ns-muted sina-provnote">Der Link führt zur Übersicht bei TMDB/JustWatch, nicht direkt zu Netflix &amp; Co.</p>` : '');
+};
+function filmeSearchForm(q) {
+  return `<form class="sina-ksearch" id="fSearch"><label>${I.search}<input type="search" placeholder="Film oder Serie suchen …" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></label></form>`;
+}
+function bindFilmeSearch() {
+  const f = $('#fSearch');
+  if (!f) return;
+  f.addEventListener('submit', (e) => { e.preventDefault(); const v = f.querySelector('input').value.trim(); location.hash = v ? FH.search(v) : FH.home; });
+}
+async function filmeKeyMissing(box) {
+  try { const s = await api('filme/status'); if (s.key) return false; } catch {}
+  box.innerHTML = `<div class="ns-empty">${I.search}Für „Filme“ fehlt noch der TMDB-Schlüssel.<br><br><a class="ns-btn" href="#/settings">Einstellungen öffnen</a></div>`;
+  return true;
+}
+
+async function viewFilme(q) {
+  const my = ++viewSeq;
+  document.title = (q ? q + ' · ' : '') + 'Filme – Sina';
+  main.innerHTML = `<h1 class="ns-h1">Filme</h1><p class="ns-sub">Wo läuft was? Filme und Serien suchen, merken, abhaken</p>
+    ${filmeSearchForm(q)}
+    <div class="sina-kcats"><a class="ns-chip ${q ? '' : 'on'}" href="${FH.home}">Suche</a><a class="ns-chip" href="${FH.list('merken')}">Merkliste</a><a class="ns-chip" href="${FH.list('gesehen')}">Gesehen</a></div>
+    <div id="fList">${q ? spinner() : ''}</div>${FILME_HINWEIS}`;
+  bindFilmeSearch();
+  const box = $('#fList');
+  if (await filmeKeyMissing(box)) return;
+  const mine = await loadFilmeList();
+  if (my !== viewSeq) return;
+  if (!q) {
+    const merk = Object.values(mine).filter((e) => e.merken && !e.gesehen);
+    box.innerHTML = merk.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Deine Merkliste</h2><a class="ns-more" href="${FH.list('merken')}">Alle${I.chev}</a></div><div class="ns-row">${merk.slice(0, 20).map((e) => fcard(e, mine)).join('')}</div></section>`
+      : `<div class="ns-empty">${I.search}Such einen Film oder eine Serie. Sina zeigt, bei welchem Dienst er gerade läuft.</div>`;
+    return;
+  }
+  try {
+    const d = await api('filme/search', { q });
+    if (my !== viewSeq) return;
+    box.innerHTML = d.results.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Treffer für „${esc(q)}“</h2></div><div class="ns-grid">${d.results.map((t) => fcard(t, mine)).join('')}</div></section>` : `<div class="ns-empty">${I.search}Nichts gefunden.</div>`;
+  } catch (e) { if (my === viewSeq) box.innerHTML = errBox(e); }
+}
+
+async function viewFilmeTitle(type, id) {
+  const my = ++viewSeq;
+  main.innerHTML = spinner();
+  let t;
+  try { t = await api('filme/detail', { type, id: String(id) }); } catch (e) { if (my === viewSeq) main.innerHTML = errBox(e); return; }
+  const mine = await loadFilmeList();
+  if (my !== viewSeq) return;
+  document.title = t.title + ' – Sina';
+  const meta = [t.year, type === 'tv' ? (t.seasons ? t.seasons + ' Staffeln' : 'Serie') : 'Film', t.runtime ? t.runtime + ' Min.' : '', t.rating ? '★ ' + t.rating.toFixed(1) : ''].filter(Boolean).join(' · ');
+  const paint = () => {
+    const e = filmeList.map[type + ':' + id] || {};
+    $('#fActs').innerHTML = `<button class="ns-chip ${e.merken ? 'on' : ''}" data-fflag="merken">${e.merken ? '✓ Auf der Merkliste' : '+ Merkliste'}</button>
+      <button class="ns-chip ${e.gesehen ? 'on' : ''}" data-fflag="gesehen">${e.gesehen ? '✓ Gesehen' : 'Als gesehen markieren'}</button>`;
+  };
+  main.innerHTML = `<div class="sina-ftitle">
+      <div class="sina-fposter">${t.poster ? `<img src="${esc(tmdbImg(t.poster, 'w500'))}" alt="" decoding="async">` : ''}</div>
+      <div>
+        <a class="ns-more" href="${FH.home}">Filme</a>
+        <h1 class="ns-ep-title">${esc(t.title)}</h1>
+        <p class="ns-ep-sub">${esc(meta)}${t.original && t.original !== t.title ? ' · ' + esc(t.original) : ''}</p>
+        ${t.genres.length ? `<p class="ns-muted">${esc(t.genres.join(', '))}</p>` : ''}
+        <div class="sina-row" id="fActs"></div>
+        ${t.overview ? `<p class="ns-ep-sub ns-ep-desc open">${esc(t.overview)}</p>` : ''}
+        <section class="sina-card"><h2>Wo läuft es? (Deutschland)</h2>${provBlock(t.providers)}</section>
+      </div>
+    </div>${FILME_HINWEIS}`;
+  paint();
+  main.onclick = async (ev) => {
+    const b = ev.target.closest('[data-fflag]');
+    if (!b) return;
+    const flag = b.dataset.fflag, cur = (filmeList.map[type + ':' + id] || {})[flag];
+    b.disabled = true;
+    try { await setFilmeFlag({ type, id, title: t.title, year: t.year, poster: t.poster }, flag, !cur); paint(); }
+    catch (err) { if (window.sinaToast) sinaToast(err.message); b.disabled = false; }
+  };
+  void mine;
+}
+
+async function viewFilmeList(filter) {
+  const my = ++viewSeq;
+  document.title = 'Merkliste – Sina';
+  const f = filter || 'alle';
+  main.innerHTML = `<h1 class="ns-h1">${f === 'gesehen' ? 'Gesehen' : 'Merkliste'}</h1><p class="ns-sub">${esc(profile().name)} · mit den Diensten, bei denen es gerade läuft</p>
+    <div class="sina-kcats">${[['alle', 'Alle'], ['merken', 'Merkliste'], ['gesehen', 'Gesehen']].map(([k, n]) => `<a class="ns-chip ${k === f ? 'on' : ''}" href="${FH.list(k === 'alle' ? '' : k)}">${n}</a>`).join('')}<a class="ns-chip" href="${FH.home}">${I.search}Suchen</a></div>
+    <div id="fList">${spinner()}</div>${FILME_HINWEIS}`;
+  const box = $('#fList');
+  if (!profile().saved) { box.innerHTML = `<div class="ns-empty">${I.tv}Im Gast-Profil gibt es keine Merkliste.</div>`; return; }
+  const mine = await loadFilmeList(true);
+  if (my !== viewSeq) return;
+  const items = Object.values(mine).filter((e) => (f === 'merken' ? e.merken && !e.gesehen : f === 'gesehen' ? e.gesehen : true)).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!items.length) { box.innerHTML = `<div class="ns-empty">${I.search}Noch nichts hier. Über „Filme“ suchen und „+ Merkliste“ tippen.</div>`; return; }
+  box.innerHTML = `<div class="sina-flist">${items.map((e) => `<a class="sina-fitem" href="${FH.title(e.type, e.id)}" data-fk="${e.type}:${e.id}">
+      <span class="cv">${e.poster ? `<img src="${esc(tmdbImg(e.poster, 'w185'))}" alt="" loading="lazy">` : ''}</span>
+      <span class="tx"><b>${esc(e.title || '?')}</b><small>${esc([e.year, e.type === 'tv' ? 'Serie' : 'Film', e.gesehen ? 'gesehen' : ''].filter(Boolean).join(' · '))}</small><span class="pv" data-pv></span></span></a>`).join('')}</div>`;
+  // Streamingdienste nachladen (bis 30 auf einmal, auf dem Server 12 h gemerkt)
+  const keys = items.map((e) => e.type + ':' + e.id);
+  for (let i = 0; i < keys.length; i += 30) {
+    try {
+      const d = await api('filme/providers', { ids: keys.slice(i, i + 30).join(',') });
+      if (my !== viewSeq) return;
+      for (const [k, pv] of Object.entries(d)) {
+        const el = box.querySelector(`[data-fk="${k}"] [data-pv]`);
+        if (!el) continue;
+        const abo = pv ? [...(pv.flatrate || []), ...(pv.free || []), ...(pv.ads || [])] : [];
+        el.innerHTML = abo.length ? abo.slice(0, 6).map((p) => (p.logo ? `<img src="${esc(tmdbImg(p.logo, 'w92'))}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy">` : `<small>${esc(p.name)}</small>`)).join('') : `<small class="ns-muted">${pv && ((pv.rent || []).length || (pv.buy || []).length) ? 'nur leihen/kaufen' : 'gerade nirgends im Abo'}</small>`;
+      }
+    } catch { break; }
+  }
+}
+
 async function viewHome() {
   const my = ++viewSeq;
   main.innerHTML = spinner();
@@ -1040,6 +1191,13 @@ async function viewSettings() {
       <p>Hier löst du Schutzprüfungen der Hoster, falls ein Video nicht lädt.</p>
       <div class="sina-row"><a class="ns-tonal" id="browserLink" href="#" target="_blank" rel="noopener"></a></div>
     </section>
+    <section class="sina-card">
+      <h2>Filme: TMDB-Schlüssel</h2>
+      <p>Für „Filme“ (wo läuft was) braucht Sina einen kostenlosen Schlüssel von TMDB: Konto auf themoviedb.org → Einstellungen → API → „API-Schlüssel“ (v3) oder „API-Lesezugriffstoken“ (v4). Er bleibt nur auf dem Server.</p>
+      <div class="sina-row"><input type="password" id="tmdbKey" class="sina-input" placeholder="TMDB-Schlüssel oder Token" autocomplete="off" spellcheck="false"></div>
+      <div class="sina-row"><button class="ns-btn" id="tmdbSave">${I.check}Speichern</button><button class="ns-tonal" id="tmdbDel">Entfernen</button></div>
+      <div id="tmdbMsg"></div>
+    </section>
     ${typeof sinaDeviceCard === 'function' ? sinaDeviceCard() : ''}
     <section class="sina-card">
       <h2>Status</h2>
@@ -1048,6 +1206,29 @@ async function viewSettings() {
     </section>`;
   paintBrowser();
   const hdr = { 'X-Sina': '1' };
+  // TMDB-Schlüssel (Filme): zeigt nur, ob einer gesetzt ist
+  const tmdbMsg = (cls, t) => { $('#tmdbMsg').innerHTML = `<div class="sina-msg ${cls}">${esc(t)}</div>`; };
+  const tmdbState = async () => {
+    try {
+      const r = await fetch('/api/settings/filme', { headers: hdr });
+      const j = await r.json();
+      if (!r.ok) return tmdbMsg('bad', j.error || 'Nicht erlaubt');
+      tmdbMsg(j.gesetzt ? 'ok' : '', j.gesetzt ? `Schlüssel ist gesetzt (…${j.ende}).` : 'Noch kein Schlüssel gesetzt.');
+    } catch {}
+  };
+  const tmdbSend = async (key) => {
+    tmdbMsg('', key ? 'Wird bei TMDB geprüft …' : 'Wird entfernt …');
+    try {
+      const r = await fetch('/api/settings/filme', { method: 'POST', headers: { ...hdr, 'Content-Type': 'text/plain' }, body: key });
+      const j = await r.json();
+      if (!r.ok) return tmdbMsg('bad', j.error || 'Fehler');
+      $('#tmdbKey').value = '';
+      tmdbState();
+    } catch (e) { tmdbMsg('bad', e.message); }
+  };
+  $('#tmdbSave').addEventListener('click', () => { const k = $('#tmdbKey').value.trim(); if (k) tmdbSend(k); });
+  $('#tmdbDel').addEventListener('click', () => tmdbSend(''));
+  tmdbState();
   const msg = (cls, t) => { $('#vpnMsg').innerHTML = `<div class="sina-msg ${cls}">${esc(t)}</div>`; };
   const post = async (path, params) => {
     const r = await fetch('/api/settings/vpn' + path + '?' + new URLSearchParams(params), { method: 'POST', headers: hdr });
@@ -1578,6 +1759,12 @@ function parseRoute() {
     if (parts[1] === 'suche' && parts[2]) return { name: 'yt', q: parts.slice(2).join('/') };
     return { name: 'yt' };
   }
+  if (parts[0] === 'filme') {
+    if (parts[1] === 'titel' && /^(movie|tv)$/.test(parts[2] || '') && /^\d+$/.test(parts[3] || '')) return { name: 'ftitle', type: parts[2], id: +parts[3] };
+    if (parts[1] === 'suche' && parts[2]) return { name: 'filme', q: parts.slice(2).join('/') };
+    if (parts[1] === 'liste') return { name: 'flist', filter: parts[2] || '' };
+    return { name: 'filme' };
+  }
   if (parts[0] === 'search' && parts[1]) return { name: 'search', q: parts.slice(1).join('/') };
   if (parts[0] === 'animes') return { name: 'all' };
   if (parts[0] === 'beliebt') return { name: 'popular' };
@@ -1611,6 +1798,9 @@ function route() {
   if (r.name === 'kino') return viewKino(r.cat || '', r.q || '');
   if (r.name === 'kfilm') return viewKinoFilm(r.id);
   if (r.name === 'yt') return viewYt(r.q || '');
+  if (r.name === 'filme') return viewFilme(r.q || '');
+  if (r.name === 'ftitle') return viewFilmeTitle(r.type, r.id);
+  if (r.name === 'flist') return viewFilmeList(r.filter);
   if (r.name === 'yvideo') return viewYtVideo(r.id);
   if (r.name === 'ychannel') return viewYtChannel(r.id);
   if (r.name === 'search') return viewSearch(r.q);

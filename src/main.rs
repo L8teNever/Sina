@@ -6,6 +6,7 @@ mod anipm;
 mod browser;
 mod cache;
 mod devices;
+mod filme;
 mod kino;
 mod pages;
 mod profiles;
@@ -200,6 +201,15 @@ async fn main() {
         .route("/api/yt/stream", get(yt::stream))
         .route("/api/yt/hls", get(yt::hls))
         .route("/api/yt/sponsor", get(yt::sponsor))
+        .route("/api/filme/status", get(filme::status))
+        .route("/api/filme/search", get(filme::search))
+        .route("/api/filme/detail", get(filme::detail))
+        .route("/api/filme/providers", get(filme::providers))
+        .route("/api/filme/liste", get(filme::list_get).post(filme::list_set).layer(axum::extract::DefaultBodyLimit::max(4 * 1024)))
+        .route(
+            "/api/settings/filme",
+            get(filme::settings_get).post(filme::settings_set).layer(axum::extract::DefaultBodyLimit::max(4 * 1024)),
+        )
         .route("/api/home", get(pages::home))
         .route("/api/list", get(pages::list))
         .route("/api/calendar", get(pages::calendar))

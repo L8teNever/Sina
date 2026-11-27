@@ -8,8 +8,13 @@ use serde_json::{json, Value};
 /// So viele Einträge pro Bereich, danach fliegen die ältesten raus
 const MAX_FILES: usize = 600;
 
-fn dir(area: &str) -> PathBuf {
-    PathBuf::from(env::var("DATA_DIR").unwrap_or_else(|_| "/data".into())).join("stale").join(area)
+/// Datenordner (`DATA_DIR`, sonst /data)
+pub fn data_dir() -> PathBuf {
+    PathBuf::from(env::var("DATA_DIR").unwrap_or_else(|_| "/data".into()))
+}
+
+fn dir_in(base: &std::path::Path, area: &str) -> PathBuf {
+    base.join("stale").join(area)
 }
 
 /// Dateiname aus dem Schlüssel (FNV-1a, damit beliebige Schlüssel wie Suchbegriffe gehen)
@@ -28,7 +33,11 @@ pub fn now_secs() -> u64 {
 
 /// Guten Stand merken (Fehler beim Schreiben sind egal: es ist nur ein Notnagel)
 pub fn put(area: &str, key: &str, v: &Value) {
-    let d = dir(area);
+    put_in(&data_dir(), area, key, v)
+}
+
+pub fn put_in(base: &std::path::Path, area: &str, key: &str, v: &Value) {
+    let d = dir_in(base, area);
     let body = json!({ "key": key, "at": now_secs(), "v": v }).to_string();
     if crate::profiles::write_atomic(&d.join(file_name(key)), &body).is_err() {
         return;
@@ -38,7 +47,11 @@ pub fn put(area: &str, key: &str, v: &Value) {
 
 /// Gemerkter Stand: (Zeitpunkt in Unix-Sekunden, Wert)
 pub fn get(area: &str, key: &str) -> Option<(u64, Value)> {
-    let t = fs::read_to_string(dir(area).join(file_name(key))).ok()?;
+    get_in(&data_dir(), area, key)
+}
+
+pub fn get_in(base: &std::path::Path, area: &str, key: &str) -> Option<(u64, Value)> {
+    let t = fs::read_to_string(dir_in(base, area).join(file_name(key))).ok()?;
     let v: Value = serde_json::from_str(&t).ok()?;
     if v["key"].as_str() != Some(key) {
         return None; // Hash-Kollision
@@ -69,12 +82,11 @@ mod tests {
     #[test]
     fn merken_und_lesen() {
         let d = std::env::temp_dir().join(format!("sina-stale-{}", std::process::id()));
-        std::env::set_var("DATA_DIR", &d);
-        put("kino", "kino:list::1", &json!({"cards": [1, 2]}));
-        let (at, v) = get("kino", "kino:list::1").unwrap();
+        put_in(&d, "kino", "kino:list::1", &json!({"cards": [1, 2]}));
+        let (at, v) = get_in(&d, "kino", "kino:list::1").unwrap();
         assert!(at > 0);
         assert_eq!(v["cards"][1], 2);
-        assert!(get("kino", "anderer").is_none());
+        assert!(get_in(&d, "kino", "anderer").is_none());
         let _ = fs::remove_dir_all(d);
     }
 }

@@ -37,7 +37,7 @@ fn dir() -> PathBuf {
     PathBuf::from(env::var("DATA_DIR").unwrap_or_else(|_| "/data".into())).join("profiles")
 }
 
-fn saved_profile(id: &str) -> Result<&'static str, ApiError> {
+pub fn saved_profile(id: &str) -> Result<&'static str, ApiError> {
     match PROFILES.iter().find(|(p, _, _)| *p == id) {
         Some((p, _, _)) if *p != "gast" => Ok(p),
         Some(_) => Err(ApiError::bad("Das Gast-Profil wird nicht gespeichert.")),

@@ -237,9 +237,12 @@ fn lang_matches(line: &str, want: &str) -> bool {
     })
 }
 
-/// Ein Attribut in einer Tag-Zeile ersetzen oder anhängen
+static RE_DEFAULT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"([:,])DEFAULT=[^,]*").unwrap());
+static RE_AUTOSELECT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"([:,])AUTOSELECT=[^,]*").unwrap());
+
+/// DEFAULT bzw. AUTOSELECT in einer Tag-Zeile ersetzen oder anhängen
 fn set_attr(line: &str, key: &str, value: &str) -> String {
-    let re = regex::Regex::new(&format!(r"([:,]){key}=[^,]*")).expect("Regex");
+    let re: &regex::Regex = if key == "DEFAULT" { &RE_DEFAULT } else { &RE_AUTOSELECT };
     if re.is_match(line) {
         re.replace(line, |c: &regex::Captures| format!("{}{key}={value}", &c[1])).to_string()
     } else {
