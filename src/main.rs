@@ -1,4 +1,4 @@
-//! Sina: AniWorld mit eigener Suche und eigenem Player. Ein Chromium im selben Container wird per CDP gesteuert
+//! Sina: AniWorld, Kinogo und YouTube mit eigener Suche und eigenem Player. Ein Chromium im selben Container wird per CDP gesteuert
 //! und ist über eine zweite Seite (noVNC) sichtbar und bedienbar.
 
 mod ani;
@@ -13,6 +13,7 @@ mod proxy;
 mod supervisor;
 mod voe;
 mod vpn;
+mod yt;
 
 use std::{env, sync::Arc, time::Duration};
 
@@ -189,6 +190,14 @@ async fn main() {
         .route("/api/kino/search", get(kino::search))
         .route("/api/kino/film", get(kino::film))
         .route("/api/kino/stream", get(kino::stream))
+        .route("/api/yt/home", get(yt::home))
+        .route("/api/yt/search", get(yt::search))
+        .route("/api/yt/suggest", get(yt::suggest))
+        .route("/api/yt/video", get(yt::video))
+        .route("/api/yt/channel", get(yt::channel))
+        .route("/api/yt/stream", get(yt::stream))
+        .route("/api/yt/hls", get(yt::hls))
+        .route("/api/yt/sponsor", get(yt::sponsor))
         .route("/api/home", get(pages::home))
         .route("/api/list", get(pages::list))
         .route("/api/calendar", get(pages::calendar))

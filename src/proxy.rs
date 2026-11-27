@@ -247,7 +247,8 @@ pub struct ImgQ {
     u: Option<String>,
 }
 
-/// Bilder über den Server (und damit übers VPN): Cover von AniWorld (Pfade unter /public/) oder Bilder von Kinogo.
+/// Bilder über den Server (und damit übers VPN): Cover von AniWorld (Pfade unter /public/), Bilder von Kinogo
+/// oder Vorschaubilder von YouTube.
 pub async fn img(State(st): State<Arc<AppState>>, Query(q): Query<ImgQ>) -> Response {
     let (url, referer) = if let Some(p) = q.p.as_deref() {
         if !p.starts_with("/public/") || p.contains("..") || p.len() > 300 {
@@ -255,12 +256,19 @@ pub async fn img(State(st): State<Arc<AppState>>, Query(q): Query<ImgQ>) -> Resp
         }
         (format!("{}{}", st.base, p), format!("{}/", st.base))
     } else if let Some(u) = q.u.as_deref() {
-        let ok = u.len() <= 400
-            && Url::parse(u).is_ok_and(|x| x.scheme() == "https" && x.host_str() == Url::parse(crate::kino::BASE).ok().as_ref().and_then(|b| b.host_str()));
-        if !ok {
+        let parsed = Url::parse(u).ok().filter(|x| u.len() <= 600 && x.scheme() == "https");
+        let host = parsed.as_ref().and_then(|x| x.host_str()).unwrap_or("");
+        if host.is_empty() {
             return plain(StatusCode::BAD_REQUEST, "Ungültige Adresse");
         }
-        (u.to_string(), format!("{}/", crate::kino::BASE))
+        if crate::yt::is_image_host(host) {
+            // Vorschaubilder und Kanalbilder von YouTube
+            (u.to_string(), "https://www.youtube.com/".to_string())
+        } else if Some(host) == Url::parse(crate::kino::BASE).ok().as_ref().and_then(|b| b.host_str()) {
+            (u.to_string(), format!("{}/", crate::kino::BASE))
+        } else {
+            return plain(StatusCode::BAD_REQUEST, "Ungültige Adresse");
+        }
     } else {
         return plain(StatusCode::BAD_REQUEST, "Pfad fehlt");
     };

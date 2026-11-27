@@ -262,6 +262,12 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 24 && id.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// Die gerade aktive Config (nur lesen, ohne aufzuräumen). Für Caches, deren Inhalt an die IP gebunden ist.
+pub fn active_name() -> Option<String> {
+    let t = fs::read_to_string(vpn_dir().join(STATE_FILE)).ok()?;
+    serde_json::from_str::<VpnState>(&t).ok()?.active
+}
+
 fn load_state(dir: &Path) -> VpnState {
     let mut st: VpnState = fs::read_to_string(dir.join(STATE_FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     st.list.retain(|p| valid_id(&p.id) && dir.join(PROFILES_DIR).join(format!("{}.conf", p.id)).exists());

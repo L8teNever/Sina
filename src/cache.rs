@@ -14,6 +14,12 @@ impl Cache {
         (at.elapsed() < ttl).then(|| v.clone())
     }
 
+    pub fn remove(&self, key: &str) {
+        if let Ok(mut map) = self.0.lock() {
+            map.remove(key);
+        }
+    }
+
     pub fn put(&self, key: String, value: Value) {
         if let Ok(mut map) = self.0.lock() {
             if map.len() > 400 {
