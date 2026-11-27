@@ -503,7 +503,7 @@ async function viewKinoFilm(id) {
       player.video = v;
       const ok = () => { ph.classList.add('hidden'); v.play().catch(() => {}); };
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 60, enableWorker: true });
+        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         v.__hlsInstance = hls;
         hls.loadSource(proxied(s.m3u8, s.referer));
@@ -791,7 +791,7 @@ async function viewYtVideo(id) {
       player.video = el;
       const ok = () => { ph.classList.add('hidden'); el.play().catch(() => {}); };
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 60, enableWorker: true });
+        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         el.__hlsInstance = hls;
         hls.loadSource(s.m3u8 + '&audio=' + encodeURIComponent(audioPref()));
@@ -1482,7 +1482,7 @@ async function viewEpisode(slug, key, num) {
       v.addEventListener('loadedmetadata', onMeta, { once: true });
       v.addEventListener('error', () => fail('Das Video konnte nicht abgespielt werden.'), { once: true });
       if (s.m3u8 && window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 60, enableWorker: true });
+        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         v.__hlsInstance = hls;
         hls.loadSource(proxied(s.m3u8, s.referer));
