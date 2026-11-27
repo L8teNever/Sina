@@ -63,8 +63,27 @@ fn load_avatars() -> Map<String, Value> {
         .unwrap_or_default()
 }
 
+/// Eigene Akzentfarben (Farbton 0–359) pro Profil, für alle Geräte. Fehlt einer, gilt der Standard aus `PROFILES`.
+fn colors_file() -> PathBuf {
+    dir().join("farben.json")
+}
+
+fn load_colors() -> Map<String, Value> {
+    fs::read_to_string(colors_file())
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+/// Farbton eines Profils: gespeichert (0–359) oder Standard
+fn hue_of(colors: &Map<String, Value>, id: &str, default: u16) -> u16 {
+    colors.get(id).and_then(Value::as_u64).filter(|h| *h < 360).map(|h| h as u16).unwrap_or(default)
+}
+
 pub async fn list() -> Json<Value> {
     let av = load_avatars();
+    let colors = load_colors();
     Json(Value::Array(
         PROFILES
             .iter()
@@ -74,7 +93,7 @@ pub async fn list() -> Json<Value> {
                     .and_then(|v| v.as_str())
                     .filter(|a| AVATARS.contains(a) || (a.starts_with("eigen:") && custom_file(id).exists()))
                     .unwrap_or("");
-                json!({"id": id, "name": name, "hue": hue, "saved": *id != "gast", "avatar": a})
+                json!({"id": id, "name": name, "hue": hue_of(&colors, id, *hue), "defaultHue": hue, "saved": *id != "gast", "avatar": a})
             })
             .collect(),
     ))
@@ -170,6 +189,46 @@ pub async fn set_avatar(Query(q): Query<AvatarQ>) -> Result<Json<Value>, ApiErro
 }
 
 #[derive(Deserialize)]
+pub struct ColorQ {
+    p: String,
+    /// Farbton 0–359; fehlt er, gilt wieder der Standard
+    h: Option<u16>,
+}
+
+/// Akzentfarbe setzen (für alle Geräte). Gast wird nicht gespeichert (nur im Browser für die Sitzung).
+pub async fn set_color(Query(q): Query<ColorQ>) -> Result<Json<Value>, ApiError> {
+    let id = saved_profile(&q.p)?;
+    let mut colors = load_colors();
+    match q.h {
+        Some(h) if h < 360 => {
+            colors.insert(id.to_string(), json!(h));
+        }
+        Some(_) => return Err(ApiError::bad("Der Farbton muss zwischen 0 und 359 liegen.")),
+        None => {
+            colors.remove(id);
+        }
+    }
+    write_atomic(&colors_file(), &Value::Object(colors).to_string())
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("Speichern fehlgeschlagen: {e}")))?;
+    let default = PROFILES.iter().find(|(p, _, _)| *p == id).map(|t| t.2).unwrap_or(186);
+    Ok(Json(json!({ "ok": true, "hue": q.h.unwrap_or(default) })))
+}
+
+/// Datei über eine eigene Zwischendatei schreiben und umbenennen (zwei Geräte gleichzeitig nehmen sich nichts weg).
+pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    fs::create_dir_all(parent)?;
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().and_then(|f| f.to_str()).unwrap_or("datei");
+    let tmp = parent.join(format!(".{name}.{}.{n}.tmp", std::process::id()));
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(text.as_bytes())?;
+    f.sync_all()?;
+    fs::rename(tmp, path)
+}
+
+#[derive(Deserialize)]
 pub struct Q {
     p: String,
 }
@@ -235,6 +294,26 @@ mod tests {
         assert_eq!(image_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
         assert_eq!(image_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
         assert_eq!(image_type(b"<svg>"), None);
+    }
+
+    #[test]
+    fn farbe_aus_datei_oder_standard() {
+        let mut m = Map::new();
+        m.insert("simon".into(), json!(20));
+        m.insert("melanie".into(), json!(999));
+        assert_eq!(hue_of(&m, "simon", 186), 20);
+        assert_eq!(hue_of(&m, "melanie", 330), 330, "ungültig = Standard");
+        assert_eq!(hue_of(&m, "martin", 140), 140);
+    }
+
+    #[test]
+    fn atomar_schreiben() {
+        let d = std::env::temp_dir().join(format!("sina-test-{}", std::process::id()));
+        let f = d.join("x.json");
+        write_atomic(&f, "{\"a\":1}").unwrap();
+        assert_eq!(fs::read_to_string(&f).unwrap(), "{\"a\":1}");
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 1, "keine Zwischendatei übrig");
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]

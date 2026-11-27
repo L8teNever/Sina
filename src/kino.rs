@@ -209,22 +209,165 @@ pub fn extract_nextembed(html: &str) -> Option<String> {
 
 // ---------- Seiten holen ----------
 
-async fn get_html(st: &AppState, path: &str, marker: &str) -> Result<String, ApiError> {
+/// Was eine Antwort von kinogo.ec bedeutet
+#[derive(Debug, PartialEq)]
+pub enum Antwort {
+    Ok,
+    /// Cloudflare-Prüfung („Just a moment“): muss der echte Browser lösen
+    Pruefung,
+    /// Kinogo selbst ist down (502/503/504/52x ohne Prüfung)
+    Down,
+    NichtDa,
+    Unklar,
+}
+
+/// Fehlerseiten von Cloudflare bzw. nginx, wenn hinter Cloudflare nichts antwortet.
+pub fn is_down_page(title: &str, html: &str) -> bool {
+    let t = title.to_lowercase();
+    let head = html.get(..6000).unwrap_or(html).to_lowercase();
+    head.contains("cf-error-details")
+        || head.contains("cf-error-code")
+        || ["502:", "503:", "504:", "520:", "521:", "522:", "523:", "524:", "525:", "526:"].iter().any(|c| t.contains(c))
+        || t.contains("bad gateway")
+        || t.contains("service unavailable")
+        || t.contains("service temporarily unavailable")
+        || t.contains("gateway time-out")
+        || t.contains("gateway timeout")
+        || t.contains("web server is down")
+}
+
+fn is_challenge_page(body: &str) -> bool {
+    let b = body.get(..6000).unwrap_or(body).to_lowercase();
+    // nicht „challenge-platform“: das Skript hängt Cloudflare auch an normale Seiten und Fehlerseiten
+    b.contains("just a moment") || b.contains("cf-chl") || b.contains("cf_chl") || b.contains("checking your browser")
+}
+
+/// Antwort der direkten Anfrage einordnen. Die Cloudflare-Prüfung kommt oft mit 403, manchmal auch mit 503:
+/// dann zählt `cf-mitigated: challenge` bzw. der Inhalt, nicht der Status.
+pub fn classify(status: u16, cf_mitigated: bool, body: &str, marker: &str) -> Antwort {
+    if cf_mitigated {
+        return Antwort::Pruefung;
+    }
+    let title = body.split_once("<title>").and_then(|(_, r)| r.split_once("</title>")).map(|(t, _)| t).unwrap_or("");
+    if matches!(status, 502..=504 | 520..=526) && is_down_page(title, body) {
+        return Antwort::Down;
+    }
+    if is_challenge_page(body) {
+        return Antwort::Pruefung;
+    }
+    match status {
+        200..=299 if body.contains(marker) => Antwort::Ok,
+        404 => Antwort::NichtDa,
+        502..=504 | 520..=526 => Antwort::Down,
+        _ => Antwort::Unklar,
+    }
+}
+
+/// Zuletzt erkannter Ausfall: so lange antwortet Sina sofort (alter Stand oder Meldung), statt erneut zu warten.
+static DOWN_SEIT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+const DOWN_MERKEN: Duration = Duration::from_secs(60);
+
+fn mark_down() {
+    if let Ok(mut g) = DOWN_SEIT.lock() {
+        *g = Some(std::time::Instant::now());
+    }
+}
+
+fn recently_down() -> bool {
+    DOWN_SEIT.lock().ok().and_then(|g| *g).is_some_and(|t| t.elapsed() < DOWN_MERKEN)
+}
+
+const DOWN_MSG: &str = "Kinogo ist gerade nicht erreichbar.";
+
+enum HolFehler {
+    NichtDa,
+    Down,
+    Sonst(ApiError),
+}
+
+async fn get_html(st: &AppState, path: &str, marker: &str) -> Result<String, HolFehler> {
+    if recently_down() {
+        return Err(HolFehler::Down);
+    }
     let url = format!("{BASE}{path}");
-    if let Ok(resp) = st.http.get(&url).header(USER_AGENT, UA).timeout(Duration::from_secs(12)).send().await {
-        if resp.status().as_u16() == 404 {
-            return Err(ApiError::not_found("Nicht gefunden"));
-        }
-        if resp.status().is_success() {
-            if let Ok(t) = resp.text().await {
-                if t.contains(marker) {
-                    return Ok(t);
+    match st.http.get(&url).header(USER_AGENT, UA).timeout(Duration::from_secs(8)).send().await {
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            let cf = resp.headers().get("cf-mitigated").and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("challenge"));
+            let body = resp.text().await.unwrap_or_default();
+            match classify(status, cf, &body, marker) {
+                Antwort::Ok => {
+                    if let Ok(mut g) = DOWN_SEIT.lock() {
+                        *g = None;
+                    }
+                    return Ok(body);
                 }
+                Antwort::NichtDa => return Err(HolFehler::NichtDa),
+                Antwort::Down => {
+                    eprintln!("[kino] kinogo.ec antwortet mit {status}: down");
+                    mark_down();
+                    return Err(HolFehler::Down);
+                }
+                Antwort::Pruefung | Antwort::Unklar => {}
             }
         }
+        // Keine Verbindung (auch nicht zu Cloudflare): sofort melden
+        Err(e) if e.is_connect() => {
+            eprintln!("[kino] kinogo.ec nicht erreichbar: {e}");
+            mark_down();
+            return Err(HolFehler::Down);
+        }
+        Err(_) => {}
     }
-    let l = st.browser.load_html(&url, |l| l.html.contains(marker), Duration::from_secs(50)).await?;
+    // Der Browser löst die Prüfung. Zeigt er stattdessen die Fehlerseite von Cloudflare, sofort aufhören.
+    let l = st
+        .browser
+        .load_html(&url, |l| l.html.contains(marker) || is_down_page(&l.title, &l.html), Duration::from_secs(40))
+        .await
+        .map_err(|e| HolFehler::Sonst(e.into()))?;
+    if !l.html.contains(marker) && is_down_page(&l.title, &l.html) {
+        eprintln!("[kino] Browser zeigt Fehlerseite „{}“: down", l.title);
+        mark_down();
+        return Err(HolFehler::Down);
+    }
     Ok(l.html)
+}
+
+/// Seite holen und lesen. Klappt es nicht (vor allem, wenn Kinogo down ist), den zuletzt guten Stand zurückgeben,
+/// mit `stale: true` und `staleSince` (Unix-Sekunden).
+async fn fetch_or_stale(
+    st: &AppState,
+    key: &str,
+    ttl: Duration,
+    path: &str,
+    marker: &str,
+    parse: impl Fn(&str) -> Option<Value>,
+) -> Result<Value, ApiError> {
+    if let Some(v) = st.cache.get(key, ttl) {
+        return Ok(v);
+    }
+    let err = match get_html(st, path, marker).await {
+        Ok(html) => match parse(&html) {
+            Some(v) => {
+                st.cache.put(key.to_string(), v.clone());
+                crate::stale::put("kino", key, &v);
+                return Ok(v);
+            }
+            None => ApiError::bad_gateway("Die Seite von Kinogo konnte ich nicht lesen."),
+        },
+        Err(HolFehler::NichtDa) => return Err(ApiError::not_found("Nicht gefunden")),
+        Err(HolFehler::Down) => ApiError::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, DOWN_MSG),
+        Err(HolFehler::Sonst(e)) => e,
+    };
+    match crate::stale::get("kino", key) {
+        Some((at, mut v)) if v.is_object() => {
+            v["stale"] = json!(true);
+            v["staleSince"] = json!(at);
+            v["staleReason"] = json!(if recently_down() { DOWN_MSG } else { "Kinogo antwortet gerade nicht richtig." });
+            Ok(v)
+        }
+        _ => Err(err),
+    }
 }
 
 // ---------- Endpunkte ----------
@@ -242,15 +385,9 @@ pub async fn list(State(st): St, Query(p): Query<ListQ>) -> Result<Json<Value>, 
     }
     let page = p.page.unwrap_or(1).clamp(1, 500);
     let key = format!("kino:list:{cat}:{page}");
-    if let Some(v) = st.cache.get(&key, T_LIST) {
-        return Ok(Json(v));
-    }
     let base = if cat.is_empty() { String::new() } else { format!("/{cat}") };
     let path = if page > 1 { format!("{base}/page/{page}/") } else { format!("{base}/") };
-    let html = get_html(&st, &path, "shortstory").await?;
-    let v = parse_list(&html);
-    st.cache.put(key, v.clone());
-    Ok(Json(v))
+    Ok(Json(fetch_or_stale(&st, &key, T_LIST, &path, "shortstory", |h| Some(parse_list(h))).await?))
 }
 
 #[derive(Deserialize)]
@@ -264,14 +401,8 @@ pub async fn search(State(st): St, Query(p): Query<SearchQ>) -> Result<Json<Valu
         return Ok(Json(json!({ "cards": [], "next": false })));
     }
     let key = format!("kino:search:{}", q.to_lowercase());
-    if let Some(v) = st.cache.get(&key, T_LIST) {
-        return Ok(Json(v));
-    }
     let path = format!("/index.php?do=search&subaction=search&story={}", urlencoding(&q));
-    let html = get_html(&st, &path, "dle-content").await?;
-    let v = parse_list(&html);
-    st.cache.put(key, v.clone());
-    Ok(Json(v))
+    Ok(Json(fetch_or_stale(&st, &key, T_LIST, &path, "dle-content", |h| Some(parse_list(h))).await?))
 }
 
 fn urlencoding(s: &str) -> String {
@@ -287,14 +418,7 @@ pub async fn film(State(st): St, Query(p): Query<FilmQ>) -> Result<Json<Value>, 
     if !valid_id(&p.id) {
         return Err(ApiError::bad("Ungültige Film-ID"));
     }
-    let key = format!("kino:film:{}", p.id);
-    if let Some(v) = st.cache.get(&key, T_FILM) {
-        return Ok(Json(v));
-    }
-    let html = get_html(&st, &format!("/{}.html", p.id), "video-tabs").await?;
-    let v = parse_film(&html).ok_or_else(|| ApiError::bad_gateway("Die Filmseite konnte ich nicht lesen."))?;
-    st.cache.put(key, v.clone());
-    Ok(Json(v))
+    Ok(Json(film_data(&st, &p.id).await?))
 }
 
 #[derive(Deserialize)]
@@ -365,17 +489,13 @@ async fn resolve(st: &AppState, src: &str, browser: bool) -> Result<Value, Strin
     Ok(v)
 }
 
+/// Filmseite (auch aus dem gemerkten Stand, wenn Kinogo down ist: die Player laufen oft woanders weiter)
+async fn film_data(st: &AppState, id: &str) -> Result<Value, ApiError> {
+    fetch_or_stale(st, &format!("kino:film:{id}"), T_FILM, &format!("/{id}.html"), "video-tabs", parse_film).await
+}
+
 async fn film_players(st: &AppState, id: &str) -> Result<Vec<Value>, ApiError> {
-    let key = format!("kino:film:{id}");
-    let v = match st.cache.get(&key, T_FILM) {
-        Some(v) => v,
-        None => {
-            let html = get_html(st, &format!("/{id}.html"), "video-tabs").await?;
-            let v = parse_film(&html).ok_or_else(|| ApiError::bad_gateway("Die Filmseite konnte ich nicht lesen."))?;
-            st.cache.put(key, v.clone());
-            v
-        }
-    };
+    let v = film_data(st, id).await?;
     Ok(v["players"].as_array().cloned().unwrap_or_default())
 }
 
@@ -474,6 +594,32 @@ mod tests {
         assert_eq!(candidates(&players, Some("https://cinemar.cc/embed/1"))[0], "https://cinemar.cc/embed/1");
         let datavex = r#"<script>var p = {hls: "https://h.interkh.com/07/x.mp4/master.m3u8?fckz2=1&t=17", title: "x"}</script>"#;
         assert_eq!(extract_nextembed(datavex).unwrap(), "https://h.interkh.com/07/x.mp4/master.m3u8?fckz2=1&t=17");
+    }
+
+    #[test]
+    fn antworten_einordnen() {
+        let ok = "<div class=shortstory></div>";
+        assert_eq!(classify(200, false, ok, "shortstory"), Antwort::Ok);
+        assert_eq!(classify(200, false, "<html>leer</html>", "shortstory"), Antwort::Unklar);
+        // Kinogo down: Cloudflare-Fehlerseite 502/522 ohne Prüfung
+        let cf502 = r#"<html><head><title>kinogo.ec | 502: Bad gateway</title></head><body><div id="cf-error-details">Error code 502</div></body></html>"#;
+        assert_eq!(classify(502, false, cf502, "shortstory"), Antwort::Down);
+        assert_eq!(classify(522, false, cf502, "shortstory"), Antwort::Down);
+        assert_eq!(classify(503, false, "<h1>503 Service Temporarily Unavailable</h1>", "shortstory"), Antwort::Down);
+        // Cloudflare-Prüfung: 403 oder 503, erkennbar am Header oder Inhalt -> Browser
+        let jsd = r#"<html><head><title>kinogo.ec | 502: Bad gateway</title></head><body><div id="cf-error-details"></div><script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></body></html>"#;
+        assert_eq!(classify(502, false, jsd, "shortstory"), Antwort::Down, "Fehlerseite mit Cloudflare-Skript bleibt down");
+        let chl = r#"<html><head><title>Just a moment...</title></head><body><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1?ray=1"></script><div id="cf-chl-widget"></div></body></html>"#;
+        assert_eq!(classify(403, true, chl, "shortstory"), Antwort::Pruefung);
+        assert_eq!(classify(503, false, chl, "shortstory"), Antwort::Pruefung);
+        assert_eq!(classify(503, true, "", "shortstory"), Antwort::Pruefung);
+        assert_eq!(classify(404, false, "", "shortstory"), Antwort::NichtDa);
+        // Fehlerseite im Browser
+        assert!(is_down_page("kinogo.ec | 522: Connection timed out", ""));
+        assert!(is_down_page("", r#"<div id="cf-error-details">"#));
+        assert!(is_down_page("502 Bad Gateway", ""));
+        assert!(!is_down_page("Смотреть фильмы онлайн", "<div class=shortstory>"));
+        assert!(!is_down_page("Just a moment...", ""));
     }
 
     #[test]

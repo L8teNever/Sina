@@ -10,6 +10,7 @@ mod kino;
 mod pages;
 mod profiles;
 mod proxy;
+mod stale;
 mod supervisor;
 mod voe;
 mod vpn;
@@ -166,6 +167,7 @@ async fn main() {
         .route("/api/profiles/avatar", axum::routing::post(profiles::set_avatar))
         .route("/api/profiles/avatar/upload", axum::routing::post(profiles::upload_avatar).layer(axum::extract::DefaultBodyLimit::max(420 * 1024)))
         .route("/api/profiles/avatar/img", get(profiles::avatar_image))
+        .route("/api/profiles/color", axum::routing::post(profiles::set_color))
         .route("/api/devices", get(devices::list))
         .route("/api/devices/poll", get(devices::poll))
         .route("/api/devices/state", axum::routing::post(devices::update_state).layer(axum::extract::DefaultBodyLimit::max(4 * 1024)))

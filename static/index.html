@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127a">
-<link rel="stylesheet" href="player.css?v=20261127a">
-<link rel="stylesheet" href="tv.css?v=20261127a">
-<link rel="stylesheet" href="mobile.css?v=20261127a">
+<link rel="stylesheet" href="skin.css?v=20261127b">
+<link rel="stylesheet" href="player.css?v=20261127b">
+<link rel="stylesheet" href="tv.css?v=20261127b">
+<link rel="stylesheet" href="mobile.css?v=20261127b">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127a"></script>
-<script src="shim.js?v=20261127a"></script>
-<script src="player.js?v=20261127a"></script>
-<script src="tv.js?v=20261127a"></script>
+<script src="hls.min.js?v=20261127b"></script>
+<script src="shim.js?v=20261127b"></script>
+<script src="player.js?v=20261127b"></script>
+<script src="tv.js?v=20261127b"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -375,6 +375,8 @@ const kcard = (c) => {
     <div class="cv">${c.img ? `<img src="${esc(kimg(c.img))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="ph">${esc((c.title || '?').slice(0, 1))}</span>`}</div>
     <b>${esc(c.title)}</b><small>${esc([c.year, c.country].filter(Boolean).join(' · '))}</small></a>`;
 };
+// Kinogo down: Sina zeigt den zuletzt geladenen Stand und sagt das oben an
+const staleNote = (d) => (d && d.stale ? `<div class="sina-msg bad sina-stale">${esc(d.staleReason || 'Kinogo ist gerade nicht erreichbar.')} – Stand von ${esc(new Date((d.staleSince || 0) * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}. Ob ein Film abspielt, hängt an seinem Player.</div>` : '');
 function kinoRecentSection() {
   const list = store.get('krecent', []);
   return list.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Weiter schauen · Kino</h2></div><div class="ns-row">${list.map(kcard).join('')}</div></section>` : '';
@@ -402,7 +404,7 @@ async function viewKino(cat, q) {
       const grid = box.querySelector('.ns-grid');
       const html = d.cards.map(kcard).join('');
       if (grid) grid.insertAdjacentHTML('beforeend', html);
-      else box.innerHTML = d.cards.length ? `<div class="ns-grid">${html}</div>` : `<div class="ns-empty">${I.tv}${q ? 'Nichts gefunden. Kinogo sucht nach russischen Titeln.' : 'Keine Filme gefunden.'}</div>`;
+      else box.innerHTML = staleNote(d) + (d.cards.length ? `<div class="ns-grid">${html}</div>` : `<div class="ns-empty">${I.tv}${q ? 'Nichts gefunden. Kinogo sucht nach russischen Titeln.' : 'Keine Filme gefunden.'}</div>`);
       const more = box.querySelector('[data-k="more"]');
       if (more) more.remove();
       if (d.next && !q) box.insertAdjacentHTML('beforeend', `<div class="sina-row" style="justify-content:center"><button class="ns-tonal" data-k="more">Mehr laden</button></div>`);
@@ -426,7 +428,7 @@ async function viewKinoFilm(id) {
   const rates = [f.kp ? 'KP ' + f.kp : '', f.imdb ? 'IMDb ' + f.imdb : ''].filter(Boolean).join(' · ');
   // Alle Player zeigen (bekannte zuerst) – Sina probiert beim Abspielen selbst, welcher einen Stream liefert
   const players = [...f.players.filter((x) => x.ok), ...f.players.filter((x) => !x.ok)];
-  main.innerHTML = `<div class="ns-watch">
+  main.innerHTML = staleNote(f) + `<div class="ns-watch">
     <div>
       <div class="ns-crumb">${f.img ? `<img src="${esc(kimg(f.img))}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<a href="${KH.cat('')}"><b>Kino</b><small>${esc(meta)}</small></a></div>
       <div class="ns-player"><div class="ns-player-ph" id="ph">${f.img ? `<img src="${esc(kimg(f.img))}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}<div class="sina-ph-msg" id="phmsg"></div></div><div class="inSiteWebStream" data-a16-active="true" id="stream"></div></div>
@@ -1384,14 +1386,54 @@ function paintProfileBtn() {
   b.innerHTML = avatar(p);
   b.title = 'Profil: ' + p.name + ' (klicken zum Wechseln)';
 }
+// Akzentfarbe der ganzen Seite (Farbton 0–359)
+function applyHue(h) {
+  document.documentElement.style.setProperty('--ns-h', h);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', `hsl(${h} 10% 7%)`);
+}
+const HUES = [0, 20, 40, 60, 100, 140, 170, 186, 210, 240, 270, 300, 330];
+// Farbe eines Profils ändern: gespeicherte Profile für alle Geräte, Gast nur in diesem Tab
+let hueTimer = null;
+function setProfileHue(p, h) {
+  p.hue = h;
+  if (p.id === P) { applyHue(h); paintProfileBtn(); }
+  if (!p.saved) { try { sessionStorage.setItem('sina:gast-hue', String(h)); } catch {} return; }
+  clearTimeout(hueTimer);
+  hueTimer = setTimeout(() => fetch('/api/profiles/color?' + new URLSearchParams({ p: p.id, h: String(h) }), { method: 'POST' }).catch(() => {}), 300);
+}
+// Profil merken: pro Tab (sessionStorage) und als Standard des Geräts (localStorage), damit neue Tabs
+// (z. B. Serie mit mittlerer Maustaste) gleich im richtigen Profil starten. Gast wird nie Geräte-Standard:
+// sonst würde ein neuer Tab den Gast-Stand im anderen Tab löschen (clearLocalProfile).
+function rememberProfile(id) {
+  try { sessionStorage.setItem('sina:profile', id); } catch {}
+  const p = PROFILES.find((x) => x.id === id);
+  try { if (p && p.saved) localStorage.setItem('sina:profile', id); } catch {}
+}
+// ?profil=<id> in der Adresse (vor oder im #, z. B. vom cloudy-Menü): wählt das Profil und verschwindet aus der Adresse
+function profileFromUrl() {
+  let want = null;
+  const search = new URLSearchParams(location.search);
+  if (search.has('profil')) { want = search.get('profil'); search.delete('profil'); }
+  let hash = location.hash || '';
+  const qi = hash.indexOf('?');
+  if (qi >= 0) {
+    const hq = new URLSearchParams(hash.slice(qi + 1));
+    if (hq.has('profil')) { want = want || hq.get('profil'); hq.delete('profil'); hash = hash.slice(0, qi) + (hq.toString() ? '?' + hq : ''); }
+  }
+  if (want !== null) {
+    const qs = search.toString();
+    try { history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + hash); } catch {}
+  }
+  return want && PROFILES.some((p) => p.id === want) ? want : null;
+}
 async function selectProfile(id, keepOverlay) {
   if (P && P !== id) { pushState(false); if (!profile().saved) clearLocalProfile(); }
   P = id;
   window.__sinaProfile = id;
-  try { sessionStorage.setItem('sina:profile', id); } catch {}
+  rememberProfile(id);
   const p = profile();
-  document.documentElement.style.setProperty('--ns-h', p.hue);
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', `hsl(${p.hue} 10% 7%)`);
+  if (!p.saved) { try { const h = +sessionStorage.getItem('sina:gast-hue'); if (sessionStorage.getItem('sina:gast-hue') !== null && h >= 0 && h < 360) p.hue = h; } catch {} }
+  applyHue(p.hue);
   if (!p.saved) {
     clearLocalProfile();                       // Gast: immer leer anfangen
   } else {
@@ -1455,9 +1497,22 @@ function showProfiles() {
           ${['', ...Object.keys(AVA), ...Object.keys(AV)].map((k) => `<button type="button" class="sina-avopt ${(p.avatar || '') === k ? 'on' : ''}" data-av="${k}" title="${k ? AV_NAMES[k] : 'Anfangsbuchstabe'}">${avatar({ ...p, avatar: k })}<small>${k ? AV_NAMES[k] : 'Buchstabe'}</small></button>`).join('')}
         </div>
         <div id="avMsg" class="sina-avmsg"></div>
+        <h2 class="sina-hueh">Akzentfarbe${p.saved ? '' : ' <small>(nur für diese Sitzung)</small>'}</h2>
+        <div class="sina-hues" data-huefor="${esc(p.id)}">
+          ${HUES.map((h) => `<button type="button" class="sina-hue ${p.hue === h ? 'on' : ''}" data-hue="${h}" style="--sh:${h}" title="Farbton ${h}" aria-label="Farbton ${h}"></button>`).join('')}
+          <input type="range" min="0" max="359" step="1" value="${p.hue}" class="sina-huerange" aria-label="Farbton frei wählen" style="--sh:${p.hue}">
+        </div>
         <button type="button" class="sina-pedit" data-avclose>Zurück</button>`;
       const on = $('.sina-avopt.on', box);
       if (on) on.focus({ preventScroll: true });
+      const hues = $('.sina-hues', box), range = $('.sina-huerange', box);
+      const paintHue = (h) => {
+        range.value = h; range.style.setProperty('--sh', h);
+        hues.querySelectorAll('.sina-hue').forEach((b) => b.classList.toggle('on', +b.dataset.hue === h));
+        box.querySelectorAll('.sina-avgrid .av').forEach((a) => a.style.setProperty('--ph', h));
+      };
+      hues.addEventListener('click', (ev) => { const b = ev.target.closest('[data-hue]'); if (!b) return; setProfileHue(p, +b.dataset.hue); paintHue(p.hue); });
+      range.addEventListener('input', () => { setProfileHue(p, +range.value); paintHue(p.hue); });
       $('[data-avfile]', box).addEventListener('change', async (ev) => {
         const f = ev.target.files[0];
         if (!f) return;
@@ -1565,8 +1620,9 @@ loadConfig();
 setInterval(loadConfig, 30000);
 (async function boot() {
   try { const r = await fetch('/api/profiles'); if (r.ok) PROFILES = await r.json(); } catch {}
-  let last = null;
-  try { last = sessionStorage.getItem('sina:profile'); } catch {}
+  // Reihenfolge: ?profil= in der Adresse, dann dieser Tab, dann der Standard des Geräts
+  let last = profileFromUrl();
+  try { last = last || sessionStorage.getItem('sina:profile') || localStorage.getItem('sina:profile'); } catch {}
   if (last && PROFILES.some((p) => p.id === last)) { await selectProfile(last); route(); }
   else { P = PROFILES[0].id; paintProfileBtn(); P = null; window.__sinaProfile = null; showProfiles(); }
 })();
