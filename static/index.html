@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127b">
-<link rel="stylesheet" href="player.css?v=20261127b">
-<link rel="stylesheet" href="tv.css?v=20261127b">
-<link rel="stylesheet" href="mobile.css?v=20261127b">
+<link rel="stylesheet" href="skin.css?v=20261127c">
+<link rel="stylesheet" href="player.css?v=20261127c">
+<link rel="stylesheet" href="tv.css?v=20261127c">
+<link rel="stylesheet" href="mobile.css?v=20261127c">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127b"></script>
-<script src="shim.js?v=20261127b"></script>
-<script src="player.js?v=20261127b"></script>
-<script src="tv.js?v=20261127b"></script>
+<script src="hls.min.js?v=20261127c"></script>
+<script src="shim.js?v=20261127c"></script>
+<script src="player.js?v=20261127c"></script>
+<script src="tv.js?v=20261127c"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -742,9 +742,19 @@ async function viewYtVideo(id) {
 
   // Kapitel und SponsorBlock-Abschnitte
   let segments = [];
+  // Tonspuren: „Englisch – original“ / „Deutsch – dubbed“ (KI-Synchronisation von YouTube)
+  const audioLabel = (t) => {
+    const n = String(t.name || t.lang || 'Ton');
+    const m = /^(.*?)\s*-\s*(original|dubbed)$/i.exec(n);
+    return m ? `${m[1]} (${/original/i.test(m[2]) ? 'Original' : 'KI'})` : n;
+  };
+  const audioPref = () => store.get('yaudio', 'original');
   const paintOpts = () => {
     const chs = v.chapters || [];
+    const h = player.hls;
+    const tracks = h && h.audioTracks ? h.audioTracks : [];
     $('#opts').innerHTML = `
+      ${tracks.length > 1 ? `<div><h3>Tonspur</h3><div class="row">${tracks.map((t, i) => `<button class="ns-chip ${h.audioTrack === i ? 'on' : ''}" data-yaudio="${i}">${esc(audioLabel(t))}</button>`).join('')}</div></div>` : ''}
       ${chs.length ? `<div><h3>Kapitel</h3><div class="row">${chs.map((c) => `<button class="ns-chip" data-seek="${c.start}">${fmtDur(c.start)} ${esc(c.title)}</button>`).join('')}</div></div>` : ''}
       ${segments.length ? `<div><h3>SponsorBlock</h3><div class="row">${segments.map((s) => `<button class="ns-chip" data-seek="${s.end}">${esc(s.label)} ${fmtDur(s.start)}–${fmtDur(s.end)}</button>`).join('')}</div></div>` : ''}`;
   };
@@ -782,9 +792,11 @@ async function viewYtVideo(id) {
         const hls = new Hls({ maxBufferLength: 60, enableWorker: true });
         player.hls = hls;
         el.__hlsInstance = hls;
-        hls.loadSource(s.m3u8);
+        hls.loadSource(s.m3u8 + '&audio=' + encodeURIComponent(audioPref()));
         hls.attachMedia(el);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => { el.muted = false; ok(); });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => { el.muted = false; ok(); paintOpts(); });
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, paintOpts);
+        hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, paintOpts);
         let netTries = 0;
         hls.on(Hls.Events.ERROR, (_e, e) => {
           if (!e.fatal) return;
@@ -793,7 +805,7 @@ async function viewYtVideo(id) {
           else sayErr('Der Stream ist nicht erreichbar (' + (e.details || 'Fehler') + ').');
         });
       } else {
-        el.src = s.m3u8;
+        el.src = s.m3u8 + '&audio=' + encodeURIComponent(audioPref());
         el.addEventListener('loadedmetadata', ok, { once: true });
       }
     }).catch((e) => { if (mine === player.token) sayErr(e.message); });
@@ -801,6 +813,15 @@ async function viewYtVideo(id) {
 
   main.onclick = (e) => {
     const t = e.target;
+    const ya = t.closest('[data-yaudio]');
+    if (ya && player.hls) {
+      const i = +ya.dataset.yaudio, tr = player.hls.audioTracks[i];
+      player.hls.audioTrack = i;
+      // merken (pro Profil): Original oder diese Sprache
+      if (tr) store.set('yaudio', /original/i.test(tr.name || '') ? 'original' : String(tr.lang || 'original').split('-')[0].toLowerCase());
+      paintOpts();
+      return;
+    }
     const sk = t.closest('[data-seek]');
     if (sk && player.video) { player.video.currentTime = +sk.dataset.seek; player.video.play().catch(() => {}); return; }
     if (t.closest('[data-ns="retry"]')) { v.playError = null; start(); return; }

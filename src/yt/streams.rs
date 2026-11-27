@@ -218,9 +218,42 @@ pub fn hls_attr(line: &str, key: &str) -> Option<String> {
     }
 }
 
-/// Master-Playlist für den Browser: nur H.264-Varianten (die Segmente sind MPEG-TS, VP9 darin spielt kein
-/// Browser), ohne I-Frame-Listen. Audio-Spuren (`#EXT-X-MEDIA`) bleiben, soweit eine Variante sie nutzt.
-pub fn browser_master(text: &str) -> Option<String> {
+/// Ist diese Tonspur das Original (nicht die automatische Synchronisation)?
+pub fn is_original_audio(line: &str) -> bool {
+    let l = line.to_lowercase();
+    l.contains("acont=original") || l.contains("acont%3doriginal") || hls_attr(line, "NAME").is_some_and(|n| n.to_lowercase().contains("original"))
+}
+
+/// Gewünschte Tonspur: `original` oder ein Sprachcode wie `de` / `en-US`
+pub fn valid_audio(a: &str) -> bool {
+    a == "original" || (a.len() <= 10 && a.split('-').all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_alphanumeric())))
+}
+
+/// Sprache einer Tonspur passt zum Wunsch („de“ passt zu „de“ und „de-DE“)
+fn lang_matches(line: &str, want: &str) -> bool {
+    hls_attr(line, "LANGUAGE").is_some_and(|l| {
+        let (l, w) = (l.to_lowercase(), want.to_lowercase());
+        l == w || l.starts_with(&format!("{w}-")) || w.starts_with(&format!("{l}-"))
+    })
+}
+
+/// Ein Attribut in einer Tag-Zeile ersetzen oder anhängen
+fn set_attr(line: &str, key: &str, value: &str) -> String {
+    let re = regex::Regex::new(&format!(r"([:,]){key}=[^,]*")).expect("Regex");
+    if re.is_match(line) {
+        re.replace(line, |c: &regex::Captures| format!("{}{key}={value}", &c[1])).to_string()
+    } else {
+        format!("{line},{key}={value}")
+    }
+}
+
+/// Master-Playlist für den Browser:
+/// - nur H.264-Varianten (die Segmente sind MPEG-TS, VP9 darin spielt kein Browser), ohne I-Frame-Listen,
+/// - gibt es AAC-LC, nicht die HE-AAC-Varianten (sonst wechselt die Tonspur-Gruppe mit jeder Qualitätsstufe),
+/// - Tonspuren nur Original, Deutsch und Englisch (YouTube liefert oft 25 KI-Synchronisationen),
+/// - die gewünschte Spur (`audio`: „original“ oder Sprachcode) als einzige DEFAULT=YES und AUTOSELECT=YES. Ohne das wählen
+///   hls.js und Safari nach der Systemsprache und landen bei der deutschen KI-Synchronisation.
+pub fn browser_master(text: &str, audio: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let mut head = Vec::new();
     let mut medias = Vec::new();
@@ -244,21 +277,51 @@ pub fn browser_master(text: &str) -> Option<String> {
         }
         i += 1;
     }
+    let lc = |l: &str| hls_attr(l, "CODECS").unwrap_or_default().to_lowercase().contains("mp4a.40.2");
+    if variants.iter().any(|(l, _)| lc(l)) {
+        variants.retain(|(l, _)| lc(l) || hls_attr(l, "CODECS").is_none());
+    }
     if variants.is_empty() {
         return None;
     }
     let used = |m: &str| {
         let group = hls_attr(m, "GROUP-ID").unwrap_or_default();
-        let ty = hls_attr(m, "TYPE").unwrap_or_default();
-        let attr = match ty.as_str() {
-            "AUDIO" => "AUDIO",
-            "SUBTITLES" => "SUBTITLES",
+        let attr = match hls_attr(m, "TYPE").as_deref() {
+            Some("AUDIO") => "AUDIO",
+            Some("SUBTITLES") => "SUBTITLES",
             _ => return false,
         };
         variants.iter().any(|(l, _)| hls_attr(l, attr).as_deref() == Some(group.as_str()))
     };
+    let medias: Vec<&str> = medias.into_iter().filter(|m| used(m)).collect();
+    let is_audio = |m: &str| hls_attr(m, "TYPE").as_deref() == Some("AUDIO");
+    // ohne LANGUAGE (unbekannt) lieber behalten
+    let keep_audio = |m: &str| {
+        hls_attr(m, "LANGUAGE").is_none() || is_original_audio(m) || lang_matches(m, "de") || lang_matches(m, "en") || (audio != "original" && lang_matches(m, audio))
+    };
+    // Gewählte Spur pro Gruppe: Wunschsprache, sonst Original, sonst die erste
+    let chosen = |m: &str| -> bool {
+        let group = hls_attr(m, "GROUP-ID");
+        let in_group: Vec<&&str> = medias.iter().filter(|x| is_audio(x) && keep_audio(x) && hls_attr(x, "GROUP-ID") == group).collect();
+        let pick = (audio != "original")
+            .then(|| in_group.iter().find(|x| lang_matches(x, audio)))
+            .flatten()
+            .or_else(|| in_group.iter().find(|x| is_original_audio(x)))
+            .or_else(|| in_group.first());
+        pick.is_some_and(|p| **p == m)
+    };
     let mut out: Vec<String> = head.iter().map(|l| l.to_string()).collect();
-    out.extend(medias.into_iter().filter(|m| used(m)).map(str::to_string));
+    for m in &medias {
+        if !is_audio(m) {
+            out.push(m.to_string());
+            continue;
+        }
+        if !keep_audio(m) {
+            continue;
+        }
+        let on = if chosen(m) { "YES" } else { "NO" };
+        out.push(set_attr(&set_attr(m, "DEFAULT", on), "AUTOSELECT", on));
+    }
     for (l, u) in variants {
         out.push(l.to_string());
         out.push(u.to_string());
@@ -281,7 +344,7 @@ mod tests {
             #EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"vp09.00.31.08,mp4a.40.2\",RESOLUTION=1280x720,AUDIO=\"999\"\n\
             https://manifest.googlevideo.com/v/itag/247\n\
             #EXT-X-I-FRAME-STREAM-INF:URI=\"https://x/iframe\"\n";
-        let out = browser_master(m).unwrap();
+        let out = browser_master(m, "original").unwrap();
         assert!(out.starts_with("#EXTM3U"));
         assert!(out.contains("itag/136?a=1&b=2"));
         assert!(!out.contains("itag/247") && !out.contains("iframe") && !out.contains("999"));
@@ -295,9 +358,48 @@ mod tests {
         assert!(rw.contains("NAME=\"Deutsch\""));
     }
 
+    /// Wie YouTube es liefert: 25 Synchronisationen, alles DEFAULT=NO/AUTOSELECT=YES, zwei AAC-Gruppen
+    fn youtube_master() -> String {
+        let mut m = String::from("#EXTM3U\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+        for g in ["233", "234"] {
+            for (lang, name, acont) in [("de", "Deutsch - dubbed", "dubbed"), ("es", "Español - dubbed", "dubbed"), ("en-US", "American English - original", "original")] {
+                m += &format!("#EXT-X-MEDIA:URI=\"https://manifest.googlevideo.com/a/itag/{g}/xtags/acont%3D{acont}:lang%3D{lang}/x\",TYPE=AUDIO,GROUP-ID=\"{g}\",LANGUAGE=\"{lang}\",NAME=\"{name}\",DEFAULT=NO,AUTOSELECT=YES\n");
+            }
+        }
+        m += "#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.4D4015,mp4a.40.5\",RESOLUTION=426x240,AUDIO=\"233\"\nhttps://x/240he\n";
+        m += "#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.4D4015,mp4a.40.2\",RESOLUTION=426x240,AUDIO=\"234\"\nhttps://x/240\n";
+        m += "#EXT-X-STREAM-INF:BANDWIDTH=3,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,AUDIO=\"234\"\nhttps://x/1080\n";
+        m
+    }
+
+    #[test]
+    fn tonspur_original_ist_standard() {
+        let out = browser_master(&youtube_master(), "original").unwrap();
+        assert!(!out.contains("240he") && !out.contains("GROUP-ID=\"233\""), "HE-AAC-Gruppe raus");
+        assert!(!out.contains("Español"), "nur Original, Deutsch, Englisch");
+        let orig = out.lines().find(|l| l.contains("original")).unwrap();
+        assert!(orig.contains("DEFAULT=YES") && orig.contains("AUTOSELECT=YES"), "{orig}");
+        let de = out.lines().find(|l| l.contains("Deutsch")).unwrap();
+        assert!(de.contains("DEFAULT=NO") && de.contains("AUTOSELECT=NO"), "{de}");
+        assert_eq!(out.matches("DEFAULT=YES").count(), 1);
+    }
+
+    #[test]
+    fn tonspur_deutsch_auf_wunsch() {
+        let out = browser_master(&youtube_master(), "de").unwrap();
+        let de = out.lines().find(|l| l.contains("Deutsch")).unwrap();
+        assert!(de.contains("DEFAULT=YES") && de.contains("AUTOSELECT=YES"));
+        assert!(out.lines().find(|l| l.contains("original")).unwrap().contains("DEFAULT=NO"));
+        // Sprache gibt es nicht: dann das Original
+        let fr = browser_master(&youtube_master(), "fr").unwrap();
+        assert!(fr.lines().find(|l| l.contains("original")).unwrap().contains("DEFAULT=YES"));
+        assert!(valid_audio("original") && valid_audio("de") && valid_audio("en-US") && valid_audio("zh-Hans"));
+        assert!(!valid_audio("de;x") && !valid_audio("") && !valid_audio("../a"));
+    }
+
     #[test]
     fn ohne_h264_kein_master() {
-        assert!(browser_master("#EXTM3U\n#EXT-X-STREAM-INF:CODECS=\"vp09\"\nhttps://x\n").is_none());
+        assert!(browser_master("#EXTM3U\n#EXT-X-STREAM-INF:CODECS=\"vp09\"\nhttps://x\n", "original").is_none());
     }
 
     #[test]

@@ -192,6 +192,8 @@ pub async fn suggest(State(st): St, Query(p): Query<SearchQ>) -> Result<Json<Val
 pub struct IdQ {
     id: String,
     cont: Option<String>,
+    /// Tonspur: „original“ (Standard) oder ein Sprachcode
+    audio: Option<String>,
 }
 
 pub async fn video(State(st): St, Query(p): Query<IdQ>) -> Result<Json<Value>, ApiError> {
@@ -287,6 +289,10 @@ fn plain(status: StatusCode, msg: impl Into<String>) -> Response {
 /// Ist die gemerkte Adresse abgelaufen (403/404), einmal neu holen.
 pub async fn hls(State(st): St, Query(p): Query<IdQ>) -> Response {
     let Ok(id) = video_id(&p.id) else { return plain(StatusCode::BAD_REQUEST, "Ungültige Video-ID") };
+    let audio = p.audio.as_deref().filter(|a| !a.is_empty()).unwrap_or("original");
+    if !streams::valid_audio(audio) {
+        return plain(StatusCode::BAD_REQUEST, "Ungültige Tonspur");
+    }
     for attempt in 0..2 {
         let info = match stream_info(&st, id).await {
             Ok(v) => v,
@@ -310,7 +316,7 @@ pub async fn hls(State(st): St, Query(p): Query<IdQ>) -> Response {
             return plain(StatusCode::BAD_GATEWAY, format!("YouTube antwortet mit {}", resp.status().as_u16()));
         }
         let text = resp.text().await.unwrap_or_default();
-        let Some(list) = streams::browser_master(&text) else {
+        let Some(list) = streams::browser_master(&text, audio) else {
             return plain(StatusCode::BAD_GATEWAY, "Keine abspielbare Variante (nur VP9/AV1)");
         };
         let base = Url::parse(&master).unwrap_or_else(|_| Url::parse("https://invalid.invalid/").unwrap());

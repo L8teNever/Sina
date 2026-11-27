@@ -370,9 +370,19 @@
 
     function formatQualityLabel(h, isAuto) {
       if (!h || h <= 0) return isAuto ? 'Auto' : '1080p FHD';
+      if (h >= 2160) return `${h}p 4K`;
+      if (h >= 1440) return `${h}p QHD`;
       if (h >= 1080) return isAuto ? `${h}p FHD` : `${h}p FHD`;
       if (h >= 720) return isAuto ? `${h}p HD` : `${h}p HD`;
       return isAuto ? `${h}p SD` : `${h}p SD`;
+    }
+
+    // Höhe der Stufe, die gerade wirklich läuft (hls.js), sonst die Höhe des Videobilds
+    function playingHeight() {
+      const hls = video.__hlsInstance || window.__A16_HLS__;
+      const lv = hls && hls.levels && hls.currentLevel >= 0 ? hls.levels[hls.currentLevel] : null;
+      if (lv && lv.height) return lv.height;
+      return video.videoHeight > 0 ? video.videoHeight : 0;
     }
 
     function updateQualityBadge(customText) {
@@ -381,26 +391,35 @@
         qualityChip.textContent = customText;
         return;
       }
-      if (currentQualityPref !== 'auto') {
-        const h = parseInt(currentQualityPref, 10);
-        qualityChip.textContent = formatQualityLabel(h, false);
+      const h = playingHeight();
+      if (currentQualityPref === 'auto') {
+        qualityChip.textContent = h ? 'Auto · ' + formatQualityLabel(h, true) : 'Auto';
       } else {
-        const h = video.videoHeight > 0 ? video.videoHeight : 1080;
-        qualityChip.textContent = formatQualityLabel(h, false);
+        // Abzeichen zeigt, was läuft – nicht nur den Wunsch
+        qualityChip.textContent = formatQualityLabel(h || parseInt(currentQualityPref, 10), false);
       }
     }
 
+    // Stufen: genau die aus hls.js (je Höhe einmal). Ohne hls.js die bekannte Liste.
     function availableHeights() {
       const hls = video.__hlsInstance || window.__A16_HLS__;
       const hlsLevels = (hls && hls.levels && hls.levels.length > 0) ? hls.levels : (wrapper.__hlsLevels || video.__hlsLevels || []);
-      const heights = [1080, 720, 480, 360];
-      if (Array.isArray(hlsLevels)) {
-        hlsLevels.forEach(lvl => {
-          const h = lvl.height || 0;
-          if (h > 0 && !heights.includes(h)) heights.push(h);
-        });
-      }
-      return heights.sort((a, b) => b - a);
+      const fromHls = Array.isArray(hlsLevels) ? [...new Set(hlsLevels.map((l) => l.height || 0).filter((h) => h > 0))] : [];
+      return (fromHls.length ? fromHls : [1080, 720, 480, 360]).sort((a, b) => b - a);
+    }
+
+    // hls.js einmal anbinden: Abzeichen folgt der laufenden Stufe, gespeicherte Wahl wird beim Start angewendet
+    function bindHlsQuality() {
+      const hls = video.__hlsInstance || window.__A16_HLS__;
+      if (!hls || hls.__a16Quality || !window.Hls) return;
+      hls.__a16Quality = true;
+      const apply = () => {
+        renderQualityMenu();
+        if (currentQualityPref !== 'auto') selectQuality(currentQualityPref, true); else updateQualityBadge();
+      };
+      hls.on(window.Hls.Events.LEVEL_SWITCHED, () => updateQualityBadge());
+      hls.on(window.Hls.Events.MANIFEST_PARSED, apply);
+      if (hls.levels && hls.levels.length) apply();
     }
 
     function renderQualityMenu() {
@@ -434,11 +453,13 @@
       });
     }
 
-    function selectQuality(qualityKey) {
+    function selectQuality(qualityKey, keepPref) {
       currentQualityPref = qualityKey;
-      try {
-        localStorage.setItem('nina_preferred_quality', qualityKey);
-      } catch (_) {}
+      if (!keepPref) {
+        try {
+          localStorage.setItem('nina_preferred_quality', qualityKey);
+        } catch (_) {}
+      }
 
       // Update active classes
       if (qualityGrid) {
@@ -470,16 +491,16 @@
         updateQualityBadge(formatQualityLabel(targetH, false));
 
         if (hls && hlsLevels.length > 0) {
+          // genau diese Höhe (bei mehreren die mit der höchsten Bitrate), sonst die nächstliegende
           let bestIdx = 0;
-          let minDiff = Infinity;
+          let best = null;
           hlsLevels.forEach((lvl, idx) => {
             const h = lvl.height || 0;
-            if (h > 0) {
-              const diff = Math.abs(h - targetH);
-              if (diff < minDiff) {
-                minDiff = diff;
-                bestIdx = idx;
-              }
+            if (h <= 0) return;
+            const key = [Math.abs(h - targetH), -(lvl.bitrate || 0)];
+            if (!best || key[0] < best[0] || (key[0] === best[0] && key[1] < best[1])) {
+              best = key;
+              bestIdx = idx;
             }
           });
 
@@ -491,6 +512,7 @@
           if (typeof wrapper.__onSelectQuality === 'function') {
             wrapper.__onSelectQuality(bestIdx);
           }
+          updateQualityBadge(formatQualityLabel(hlsLevels[bestIdx].height || targetH, false));
         }
 
         // Buffer optimization for lower resolutions
@@ -536,11 +558,13 @@
     qualityChip.addEventListener('click', (e) => {
       e.stopPropagation();
       speedPopover.classList.add('hidden');
+      bindHlsQuality();
       renderQualityMenu();
       qualityPopover.classList.toggle('hidden');
     });
 
     function onVideoDimensionsReady() {
+      bindHlsQuality();
       if (video && video.videoHeight > 0) {
         updateQualityBadge();
         renderQualityMenu();
