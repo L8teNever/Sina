@@ -2,6 +2,7 @@
 //! Die YouTube-Logik folgt Stream-Tube-Desktop (MIT, (c) Avaneesh Inamdar), siehe THIRD_PARTY_LICENSES.md.
 //! Ohne Konto, ohne Shorts, ohne Kommentare. Alles läuft über den Server (und damit über das VPN, falls an).
 
+pub mod abos;
 mod innertube;
 mod json;
 mod streams;
@@ -219,6 +220,33 @@ pub async fn video(State(st): St, Query(p): Query<IdQ>) -> Result<Json<Value>, A
         Err(e) => v["playError"] = json!(e.message()),
     }
     Ok(Json(v))
+}
+
+/// Nur die Vorschläge zu einem Video (ohne Stream-Abfrage), oder weitere über `cont`.
+/// Für „Mehr laden“ auf der Videoseite und für „Für dich“ auf der Startseite.
+pub async fn related(State(st): St, Query(p): Query<IdQ>) -> Result<Json<Value>, ApiError> {
+    let id = video_id(&p.id)?;
+    if let Some(t) = p.cont.as_deref().filter(|t| !t.is_empty()) {
+        if !valid_token(t) {
+            return Err(ApiError::bad("Ungültiges Token"));
+        }
+        let mut page = innertube::next_continue(t).await?;
+        page.items.retain(|i| i["id"] != id);
+        return Ok(Json(page.to_json()));
+    }
+    let key = format!("yt:video:{id}");
+    let v = match st.cache.get(&key, T_VIDEO) {
+        Some(v) => v,
+        None => {
+            let v = innertube::watch_next(id).await?;
+            if v["title"].as_str().unwrap_or("").is_empty() {
+                return Err(ApiError::not_found("Dieses Video gibt es nicht (mehr)."));
+            }
+            st.cache.put(key, v.clone());
+            v
+        }
+    };
+    Ok(Json(json!({ "items": v["related"], "cont": v["relatedCont"] })))
 }
 
 pub async fn channel(State(st): St, Query(p): Query<IdQ>) -> Result<Json<Value>, ApiError> {

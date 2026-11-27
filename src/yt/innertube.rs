@@ -423,6 +423,27 @@ pub async fn watch_next(id: &str) -> Result<Value, YtError> {
     Ok(parse_watch(&r, id))
 }
 
+/// Weitere Vorschläge („Als Nächstes“) über das Token aus `relatedCont`.
+pub async fn next_continue(token: &str) -> Result<Page, YtError> {
+    Ok(parse_next_continue(&call("next", json!({ "continuation": token })).await?))
+}
+
+/// Nur die angehängten Vorschläge lesen (nicht Kommentare oder Seitenleisten der Antwort).
+pub fn parse_next_continue(r: &Value) -> Page {
+    let mut page = Page::default();
+    for e in r.get("onResponseReceivedEndpoints").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(items) = e.pointer("/appendContinuationItemsAction/continuationItems") {
+            let p = collect_items(items);
+            page.items.extend(p.items);
+            if p.cont.is_some() {
+                page.cont = p.cont;
+            }
+        }
+    }
+    page.items.retain(|i| i["type"] == "video" && i["upcoming"] != true);
+    page
+}
+
 pub fn parse_watch(r: &Value, id: &str) -> Value {
     let results = r.pointer("/contents/twoColumnWatchNextResults").cloned().unwrap_or(Value::Null);
     let mut out = json!({ "id": id, "thumb": format!("https://i.ytimg.com/vi/{id}/maxresdefault.jpg") });
@@ -475,6 +496,7 @@ pub fn parse_watch(r: &Value, id: &str) -> Value {
     let mut related = results.pointer("/secondaryResults").map(collect_items).unwrap_or_default();
     related.items.retain(|i| i["type"] == "video" && i["id"] != id && i["upcoming"] != true);
     out["related"] = json!(related.items);
+    out["relatedCont"] = json!(related.cont);
     out
 }
 
@@ -574,5 +596,17 @@ mod tests {
         assert_eq!(c.len(), 3);
         assert_eq!(c[1], ("Teil eins".to_string(), 90.0));
         assert!(chapters_from_description("1:00 a\n2:00 b").is_empty());
+    }
+
+    #[test]
+    fn weitere_vorschlaege_aus_echter_antwort() {
+        let r: Value = serde_json::from_str(include_str!("../testdata_yt_next_cont.json")).unwrap();
+        let p = parse_next_continue(&r);
+        let ids: Vec<&str> = p.items.iter().filter_map(|i| i["id"].as_str()).collect();
+        assert_eq!(ids, ["qwrrpBc7xWA", "DKq_GN1FENc", "JmcA9LIIXWw"]);
+        assert_eq!(p.items[0]["title"], "Sandra - Maria Magdalena (Official Music Video)");
+        let cont = p.cont.expect("Token für die nächsten Vorschläge");
+        assert_ne!(cont, "KOMMENTARE", "das Token der Kommentare zählt nicht");
+        assert!(cont.len() > 100);
     }
 }

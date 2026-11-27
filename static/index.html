@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127j">
-<link rel="stylesheet" href="player.css?v=20261127j">
-<link rel="stylesheet" href="tv.css?v=20261127j">
-<link rel="stylesheet" href="mobile.css?v=20261127j">
+<link rel="stylesheet" href="skin.css?v=20261127l">
+<link rel="stylesheet" href="player.css?v=20261127l">
+<link rel="stylesheet" href="tv.css?v=20261127l">
+<link rel="stylesheet" href="mobile.css?v=20261127l">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127j"></script>
-<script src="shim.js?v=20261127j"></script>
-<script src="player.js?v=20261127j"></script>
-<script src="tv.js?v=20261127j"></script>
+<script src="hls.min.js?v=20261127l"></script>
+<script src="shim.js?v=20261127l"></script>
+<script src="player.js?v=20261127l"></script>
+<script src="tv.js?v=20261127l"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -210,7 +210,7 @@ const NAV = [
   ['#/kalender', 'Kalender', 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z'],
 ];
 function paintNav(route) {
-  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || (h === '#/youtube' && (route.name === 'yvideo' || route.name === 'ychannel')) || (h === '#/filme' && (route.name === 'ftitle' || route.name === 'flist')) || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/youtube': 'yt', '#/filme': 'filme', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
+  const on = (h) => (h === '#/kinogo' && route.name === 'kfilm') || (h === '#/youtube' && (route.name === 'yvideo' || route.name === 'ychannel' || route.name === 'yabos')) || (h === '#/filme' && (route.name === 'ftitle' || route.name === 'flist')) || route.name === { '#/': 'home', '#/anime': 'anime', '#/kinogo': 'kino', '#/youtube': 'yt', '#/filme': 'filme', '#/animes': 'all', '#/beliebt': 'popular', '#/kalender': 'calendar' }[h];
   // Im Anime-Bereich: Start + die Anime-Seiten, sonst: Start, Anime, Kino, YouTube
   const nav = ANIME_ROUTES.includes(route.name) ? NAV : [NAV_START, NAV_ANIME, NAV_KINO, NAV_YT, NAV_FILME];
   $('#nav').innerHTML = nav.map(([h, t]) => `<a href="${h}" class="${on(h) ? 'on' : ''}">${t}</a>`).join('');
@@ -570,25 +570,142 @@ async function viewKinoFilm(id) {
 }
 
 // ---------- YouTube ----------
-const YH = { home: '#/youtube', video: (id) => `#/youtube/video/${id}`, channel: (id) => `#/youtube/kanal/${id}`, search: (q) => `#/youtube/suche/${encodeURIComponent(q)}` };
+const YH = { home: '#/youtube', abos: '#/youtube/abos', video: (id) => `#/youtube/video/${id}`, channel: (id) => `#/youtube/kanal/${id}`, search: (q) => `#/youtube/suche/${encodeURIComponent(q)}` };
 const yimg = (u) => (u ? '/api/img?u=' + encodeURIComponent(u) : '');
 const fmtDur = (s) => {
   s = Math.floor(s || 0);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
 };
+// Warteschlange (pro Profil im Stand) und Abos (pro Profil auf dem Server, damit kein Gerät sie überschreibt)
+const IQ = {
+  add: svg('M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z'),
+  added: svg('M14 10H2v2h12v-2zm0-4H2v2h12V6zM2 16h8v-2H2v2zm19.5-4.5L23 13l-6.99 7-4.51-4.5L13 14l3.01 3 5.49-5.5z'),
+  x: svg('M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z'),
+};
+const ycards = new Map();     // Video-ID → Karte (für den Warteschlangen-Knopf)
+const ychans = new Map();     // Kanal-ID → { id, name, avatar } (für den Abo-Knopf)
+const yqueue = {
+  get: () => store.get('yqueue', []),
+  set(l) { store.set('yqueue', l.slice(0, 50)); if (typeof window.__ytQueueChanged === 'function') window.__ytQueueChanged(); },
+};
+const qcard = (v) => ({ type: 'video', id: v.id, title: v.title || '', channel: v.channel || '', channelId: v.channelId || null, thumb: v.thumb || 'https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg', duration: v.duration || null });
+const yqBtn = (id) => {
+  const on = yqueue.get().some((x) => x.id === id);
+  return `<span class="sina-yq ${on ? 'on' : ''}" data-yq="${esc(id)}" role="button" title="${on ? 'Aus der Warteschlange nehmen' : 'Zur Warteschlange'}">${on ? IQ.added : IQ.add}</span>`;
+};
+const ytoast = (m) => { if (window.sinaToast) window.sinaToast(m); };
+let aboCache = null;          // { p, items }
+async function loadAbos(force) {
+  if (!P || !profile().saved) return [];
+  if (!force && aboCache && aboCache.p === P) return aboCache.items;
+  try { const d = await api('yt/abos', { p: P }); aboCache = { p: P, items: d.items || [] }; }
+  catch { if (!aboCache || aboCache.p !== P) aboCache = { p: P, items: [] }; }
+  return aboCache.items;
+}
+const isAbo = (cid) => !!(cid && aboCache && aboCache.p === P && aboCache.items.some((a) => a.id === cid));
+const aboBtn = (cid) => cid ? `<button class="ns-tonal sina-abo ${isAbo(cid) ? 'on' : ''}" data-abo="${esc(cid)}">${isAbo(cid) ? I.check + '<span>Abonniert</span>' : '<span>Abonnieren</span>'}</button>` : '';
+// Knöpfe auf allen YouTube-Seiten: vor dem Link der Karte abfangen (Capture), damit die Karte nicht öffnet
+document.addEventListener('click', async (e) => {
+  const q = e.target.closest && e.target.closest('[data-yq]');
+  if (q) {
+    e.preventDefault(); e.stopPropagation();
+    const id = q.dataset.yq, l = yqueue.get(), i = l.findIndex((x) => x.id === id);
+    if (i >= 0) { l.splice(i, 1); yqueue.set(l); ytoast('Aus der Warteschlange genommen'); }
+    else {
+      const v = ycards.get(id);
+      if (!v) return;
+      l.push(qcard(v)); yqueue.set(l);
+      ytoast(l.length === 1 ? 'Läuft als Nächstes' : `In der Warteschlange (Platz ${l.length})`);
+    }
+    document.querySelectorAll('[data-yq]').forEach((b) => { if (b.dataset.yq === id) b.outerHTML = yqBtn(id); });
+    return;
+  }
+  const a = e.target.closest && e.target.closest('[data-abo]');
+  if (a) {
+    e.preventDefault(); e.stopPropagation();
+    if (!profile().saved) { ytoast('Im Gast-Profil gibt es keine Abos.'); return; }
+    const cid = a.dataset.abo, ch = ychans.get(cid) || { id: cid }, on = !isAbo(cid);
+    a.disabled = true;
+    try {
+      const r = await fetch('/api/yt/abos?p=' + encodeURIComponent(P), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: cid, name: ch.name || '', avatar: ch.avatar || null, abo: on }) });
+      let j = null;
+      try { j = await r.json(); } catch {}
+      if (!r.ok) throw new Error((j && j.error) || 'Fehler ' + r.status);
+      aboCache = { p: P, items: j.items || [] };
+      ytoast(on ? `${ch.name || 'Kanal'} abonniert` : 'Abo beendet');
+    } catch (err) { ytoast(err.message); }
+    document.querySelectorAll('[data-abo]').forEach((b) => { if (b.dataset.abo === cid) b.outerHTML = aboBtn(cid); });
+  }
+}, true);
 const ycard = (v) => {
   if (v.type === 'channel') {
     return `<a class="ns-card sina-ycard ch" href="${YH.channel(v.id)}"><div class="cv">${v.avatar ? `<img src="${esc(yimg(v.avatar))}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc((v.name || '?').slice(0, 1))}</span>`}</div>
       <b>${esc(v.name)}</b><small>${esc([v.handle, v.subs].filter(Boolean).join(' · ') || 'Kanal')}</small></a>`;
   }
+  ycards.set(v.id, v);
   const pr = store.get('yprog', {})[v.id];
   const badge = v.live ? '<span class="sina-ybadge live">LIVE</span>' : v.duration ? `<span class="sina-ybadge">${esc(v.duration)}</span>` : '';
   const bar = pr && pr.frac > 0.02 && pr.frac < 0.95 ? `<span class="sina-ybar"><i style="width:${Math.round(pr.frac * 100)}%"></i></span>` : '';
   return `<a class="ns-card sina-ycard ${pr && pr.frac >= 0.95 ? 'seen' : ''}" href="${YH.video(v.id)}">
-    <div class="cv"><img src="${esc(yimg(v.thumb))}" alt="" loading="lazy" decoding="async">${badge}${bar}</div>
+    <div class="cv"><img src="${esc(yimg(v.thumb))}" alt="" loading="lazy" decoding="async">${badge}${bar}${yqBtn(v.id)}</div>
     <b>${esc(v.title)}</b><small>${esc([v.channel, v.views, v.published].filter(Boolean).join(' · '))}</small></a>`;
 };
+const ytTabs = (cur) => `<div class="sina-ytabs">${[['start', YH.home, 'Start'], ['abos', YH.abos, 'Abos']].map(([k, h, t]) => `<a class="ns-chip ${k === cur ? 'on' : ''}" href="${h}">${t}</a>`).join('')}</div>`;
+function ytQueueSection() {
+  const l = yqueue.get();
+  return l.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Warteschlange</h2></div><div class="ns-row sina-yrow">${l.map(ycard).join('')}</div></section>` : '';
+}
+const ySeen = (id) => { const pr = store.get('yprog', {})[id]; return !!(pr && pr.frac >= 0.95); };
+// „Neu aus deinen Abos“ und „Für dich“ (Vorschläge zu den zuletzt geschauten Videos, Abo-Kanäle zuerst)
+async function ytForYou(my) {
+  const abos = await loadAbos();
+  if (my !== viewSeq) return;
+  const aboIds = new Set(abos.map((a) => a.id));
+  if (abos.length) {
+    api('yt/feed', { p: P }).then((d) => {
+      if (my !== viewSeq || !d.items.length) return;
+      const items = d.items.filter((v) => !ySeen(v.id)).slice(0, 24);
+      $('#yAbos').innerHTML = items.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Neu aus deinen Abos</h2><a class="ns-more" href="${YH.abos}">Alle</a></div><div class="ns-row sina-yrow">${items.map(ycard).join('')}</div></section>` : '';
+    }).catch(() => {});
+  }
+  const recent = store.get('yrecent', []);
+  const seeds = recent.slice(0, 3).map((r) => r.id);
+  if (!seeds.length) return;
+  const lists = await Promise.all(seeds.map((id) => api('yt/related', { id }).then((d) => d.items || []).catch(() => [])));
+  if (my !== viewSeq) return;
+  const skip = new Set([...recent.map((r) => r.id), ...yqueue.get().map((x) => x.id)]);
+  const out = [], seen = new Set();
+  for (let i = 0; i < 25; i++) {
+    for (const l of lists) {
+      const v = l[i];
+      if (v && !seen.has(v.id) && !skip.has(v.id) && !ySeen(v.id)) { seen.add(v.id); out.push(v); }
+    }
+  }
+  // Videos von abonnierten Kanälen nach vorne (Reihenfolge sonst wie von YouTube)
+  const items = [...out.filter((v) => aboIds.has(v.channelId)), ...out.filter((v) => !aboIds.has(v.channelId))].slice(0, 30);
+  if (items.length) $('#yFor').innerHTML = `<section class="ns-sec"><div class="ns-sec-h"><h2>Für dich</h2></div><div class="ns-row sina-yrow">${items.map(ycard).join('')}</div></section>`;
+}
+
+async function viewYtAbos() {
+  const my = ++viewSeq;
+  document.title = 'Abos · YouTube – Sina';
+  main.innerHTML = `<h1 class="ns-h1">YouTube</h1><p class="ns-sub">Neue Videos der Kanäle, die du abonniert hast</p>${ytTabs('abos')}<div id="yList">${spinner()}</div>`;
+  const box = $('#yList');
+  if (!profile().saved) { box.innerHTML = `<div class="ns-empty">${I.tv}Im Gast-Profil gibt es keine Abos. Wähle oben dein Profil.</div>`; return; }
+  const abos = await loadAbos(true);
+  if (my !== viewSeq) return;
+  if (!abos.length) { box.innerHTML = `<div class="ns-empty">${I.tv}Noch keine Abos. Auf einer Kanal- oder Videoseite auf „Abonnieren“ tippen.</div>`; return; }
+  const chips = `<div class="sina-abolist">${abos.map((a) => `<a href="${YH.channel(a.id)}">${a.avatar ? `<img src="${esc(yimg(a.avatar))}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc((a.name || '?').slice(0, 1))}</span>`}<span>${esc(a.name || '')}</span></a>`).join('')}</div>`;
+  box.innerHTML = chips + spinner();
+  try {
+    const d = await api('yt/feed', { p: P });
+    if (my !== viewSeq) return;
+    const note = d.bot ? '<div class="sina-msg bad">YouTube blockt gerade Anfragen. Ein Teil der Kanäle fehlt, später nochmal probieren.</div>'
+      : d.failed ? `<div class="sina-msg">${d.failed} ${d.failed === 1 ? 'Kanal ist' : 'Kanäle sind'} gerade nicht erreichbar.</div>` : '';
+    box.innerHTML = chips + note + `<section class="ns-sec"><div class="ns-sec-h"><h2>Neueste Videos</h2></div>${d.items.length ? `<div class="ns-grid sina-ygrid">${d.items.map(ycard).join('')}</div>` : `<div class="ns-empty">${I.tv}Keine Videos gefunden.</div>`}</section>`;
+  } catch (e) { if (my === viewSeq) box.innerHTML = chips + errBox(e); }
+}
 function ytRecentSection() {
   const list = store.get('yrecent', []);
   return list.length ? `<section class="ns-sec"><div class="ns-sec-h"><h2>Weiter schauen · YouTube</h2></div><div class="ns-row sina-yrow">${list.map(ycard).join('')}</div></section>` : '';
@@ -626,11 +743,12 @@ async function viewYt(q) {
   document.title = (q ? q + ' · ' : '') + 'YouTube – Sina';
   main.innerHTML = `<h1 class="ns-h1">YouTube</h1><p class="ns-sub">Videos von YouTube, ohne Konto und ohne Werbung</p>
     ${ytSearchForm(q)}
-    ${q ? '' : ytRecentSection()}
+    ${q ? '' : ytTabs('start') + ytQueueSection() + ytRecentSection() + '<div id="yAbos"></div><div id="yFor"></div>'}
     <div id="yList">${spinner()}</div>`;
   bindYtSearch();
   const box = $('#yList');
   if (!q) {
+    ytForYou(my);
     try {
       const d = await api('yt/home');
       if (my !== viewSeq) return;
@@ -668,8 +786,11 @@ async function viewYtChannel(id) {
   if (my !== viewSeq) return;
   document.title = c.name + ' – Sina';
   let cont = c.cont || null;
+  ychans.set(id, { id, name: c.name, avatar: c.avatar || null });
+  await loadAbos();
+  if (my !== viewSeq) return;
   main.innerHTML = `${c.banner ? `<div class="sina-ybanner"><img src="${esc(yimg(c.banner))}" alt="" decoding="async"></div>` : ''}
-    <div class="sina-ychead">${c.avatar ? `<img src="${esc(yimg(c.avatar))}" alt="" decoding="async">` : ''}<div><h1 class="ns-h1">${esc(c.name)}</h1><p class="ns-sub">${esc([c.handle, c.subs].filter(Boolean).join(' · '))}</p></div></div>
+    <div class="sina-ychead">${c.avatar ? `<img src="${esc(yimg(c.avatar))}" alt="" decoding="async">` : ''}<div><h1 class="ns-h1">${esc(c.name)}</h1><p class="ns-sub">${esc([c.handle, c.subs].filter(Boolean).join(' · '))}</p></div><span class="sp" style="flex:1"></span>${aboBtn(id)}</div>
     ${c.description ? `<p class="ns-ep-sub ns-ep-desc">${esc(c.description)}</p>${c.description.length > 160 ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
     <section class="ns-sec"><div class="ns-sec-h"><h2>Videos</h2></div><div id="yList">${c.items.length ? `<div class="ns-grid sina-ygrid">${c.items.map(ycard).join('')}</div>` : `<div class="ns-empty">${I.tv}Keine Videos.</div>`}</div></section>`;
   const box = $('#yList');
@@ -700,33 +821,77 @@ async function viewYtVideo(id) {
   if (my !== viewSeq) return;
   document.title = v.title + ' – Sina';
   const ch = v.channel || {};
+  if (ch.id) ychans.set(ch.id, { id: ch.id, name: ch.name || '', avatar: ch.avatar || null });
+  await loadAbos();
+  if (my !== viewSeq) return;
   const meta = [v.views, v.date].filter(Boolean).join(' · ');
-  const related = v.related || [];
-  const next = related[0] || null;
+  // Seitenleiste: „Alle“ = Vorschläge von YouTube, „Von <Kanal>“ = weitere Videos des Kanals; beide mit „Mehr laden“
+  const side = { filter: 'all', all: { items: v.related || [], cont: v.relatedCont || null, loaded: true }, channel: { items: [], cont: null, loaded: false } };
+  const queueRest = () => yqueue.get().filter((x) => x.id !== id);
+  const nextItem = () => queueRest()[0] || side.all.items[0] || null;
+  const descLong = v.description && (v.description.length > 160 || (v.description.match(/\n/g) || []).length > 2);
   main.innerHTML = `<div class="ns-watch">
     <div>
       <div class="ns-crumb">${ch.avatar ? `<img src="${esc(yimg(ch.avatar))}" alt="" decoding="async" style="border-radius:50%">` : ''}<a href="${ch.id ? YH.channel(ch.id) : YH.home}"><b>${esc(ch.name || 'YouTube')}</b><small>${esc(ch.subs || 'YouTube')}</small></a></div>
       <div class="ns-player"><div class="ns-player-ph" id="ph"><img src="${esc(yimg(v.thumb))}" alt="" decoding="async" onerror="this.src='${esc(yimg('https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'))}'"><div class="sina-ph-msg" id="phmsg"></div></div><div class="inSiteWebStream" data-a16-active="true" id="stream"></div></div>
       <h1 class="ns-ep-title">${esc(v.title)}</h1>
       ${meta ? `<p class="ns-ep-sub">${esc(meta)}${v.length ? ' · ' + fmtDur(v.length) : ''}${v.live ? ' · LIVE' : ''}</p>` : ''}
-      ${v.description ? `<p class="ns-ep-sub ns-ep-desc">${esc(v.description)}</p>${v.description.length > 160 ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
+      ${v.description ? `<p class="ns-ep-sub ns-ep-desc">${esc(v.description)}</p>${descLong ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
       <div class="ns-ep-acts">
-        ${ch.id ? `<a class="ns-tonal" href="${YH.channel(ch.id)}">Zum Kanal</a>` : ''}
+        ${ch.id ? `<a class="ns-tonal" href="${YH.channel(ch.id)}">Zum Kanal</a>${aboBtn(ch.id)}` : ''}
         <span class="sp"></span>
         <button class="ns-tonal" id="castEp" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg><span>Auf anderem Gerät weiter schauen</span></button>
       </div>
       <div class="ns-opts" id="opts"></div>
     </div>
     <aside class="ns-side">
-      <div class="ns-side-h"><b>Als Nächstes</b><div class="ns-muted">${related.length} ähnliche Videos</div></div>
-      <div class="sina-yrel">${related.map(ycard).join('')}</div>
+      <div class="ns-side-h"><b>Als Nächstes</b><div class="ns-muted" id="yNext"></div></div>
+      ${ch.id ? `<div class="sina-yfilter" id="yFilter"></div>` : ''}
+      <div class="sina-yside" id="ySide"></div>
     </aside></div>`;
   if (typeof sinaEpisodeRendered === 'function') sinaEpisodeRendered();
 
-  const ctx = () => ({
-    series: v.title, season: 1, episode: 1, movie: true, youtube: true, title: ch.name || '', epLabel: 'YouTube', prev: null,
-    next: next ? { href: YH.video(next.id), label: next.title } : null,
-  });
+  const ctx = () => {
+    const n = nextItem();
+    return {
+      series: v.title, season: 1, episode: 1, movie: true, youtube: true, title: ch.name || '', epLabel: 'YouTube', prev: null,
+      next: n ? { href: YH.video(n.id), label: n.title } : null,
+    };
+  };
+  const paintSide = () => {
+    const q = queueRest(), n = nextItem();
+    $('#yNext').textContent = n ? (q.length ? 'Aus der Warteschlange: ' : 'Danach: ') + n.title : '';
+    const f = $('#yFilter');
+    if (f) f.innerHTML = [['all', 'Alle'], ['channel', 'Von ' + (ch.name || 'diesem Kanal')]].map(([k, t]) => `<button class="ns-chip ${side.filter === k ? 'on' : ''}" data-yfilter="${k}">${esc(t)}</button>`).join('');
+    const cur = side[side.filter];
+    const qHtml = q.length ? `<h3>Warteschlange · ${q.length}<span class="sp"></span><button data-yqclear>Leeren</button></h3>
+      <div>${q.map((x, i) => `<div class="sina-yqrow"><span>${i + 1}</span><a href="${YH.video(x.id)}"><img src="${esc(yimg(x.thumb))}" alt="" loading="lazy" decoding="async"><b>${esc(x.title)}</b></a>
+        <div class="acts">${i ? `<button data-yqup="${esc(x.id)}" title="Nach vorne">${I.chevUp}</button>` : ''}<button data-yqdel="${esc(x.id)}" title="Entfernen">${IQ.x}</button></div></div>`).join('')}</div>` : '';
+    const list = cur.loaded ? (cur.items.length ? `<div class="sina-yrel">${cur.items.map(ycard).join('')}</div>` : `<div class="ns-muted">Keine weiteren Videos.</div>`) : spinner();
+    $('#ySide').innerHTML = qHtml + `<h3>${side.filter === 'channel' ? 'Von ' + esc(ch.name || 'diesem Kanal') : 'Vorschläge von YouTube'}</h3>` + list
+      + (cur.loaded && cur.cont ? `<div class="sina-row" style="justify-content:center"><button class="ns-tonal" data-ymore>Mehr laden</button></div>` : '');
+  };
+  const loadSide = async (more) => {
+    const k = side.filter, cur = side[k];
+    try {
+      const d = k === 'channel'
+        ? await api('yt/channel', more ? { id: ch.id, cont: cur.cont } : { id: ch.id })
+        : await api('yt/related', { id, cont: cur.cont });
+      if (my !== viewSeq) return;
+      const have = new Set(cur.items.map((x) => x.id));
+      cur.items = cur.items.concat((d.items || []).filter((x) => x.type !== 'channel' && x.id !== id && !have.has(x.id)));
+      cur.cont = d.cont || null;
+      cur.loaded = true;
+    } catch (err) { cur.loaded = true; ytoast(err.message); }
+    if (my === viewSeq && side.filter === k) paintSide();
+  };
+  // Warteschlange geändert (auch über den Knopf auf einer Karte): Liste und „als Nächstes“ neu
+  window.__ytQueueChanged = () => {
+    if (my !== viewSeq) { window.__ytQueueChanged = null; return; }
+    paintSide();
+    if (window.__sinaCtx) { window.__sinaCtx = ctx(); if (typeof window.__sinaRemoteChanged === 'function') window.__sinaRemoteChanged(); }
+  };
+  paintSide();
   window.__sinaCtx = ctx();
   if (typeof window.__sinaRemoteChanged === 'function') window.__sinaRemoteChanged();
   const card = { type: 'video', id, title: v.title, channel: ch.name || '', thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg', duration: v.length ? fmtDur(v.length) : null, live: !!v.live };
@@ -789,7 +954,11 @@ async function viewYtVideo(id) {
       el.setAttribute('playsinline', '');
       holder.appendChild(el);
       player.video = el;
-      const ok = () => { ph.classList.add('hidden'); el.play().catch(() => {}); };
+      const ok = () => {
+        ph.classList.add('hidden'); el.play().catch(() => {});
+        const l = yqueue.get();
+        if (l.some((x) => x.id === id)) yqueue.set(l.filter((x) => x.id !== id));
+      };
       if (window.Hls && Hls.isSupported()) {
         const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
@@ -827,6 +996,19 @@ async function viewYtVideo(id) {
     const sk = t.closest('[data-seek]');
     if (sk && player.video) { player.video.currentTime = +sk.dataset.seek; player.video.play().catch(() => {}); return; }
     if (t.closest('[data-ns="retry"]')) { v.playError = null; start(); return; }
+    const yf = t.closest('[data-yfilter]');
+    if (yf) { side.filter = yf.dataset.yfilter; paintSide(); if (!side[side.filter].loaded) loadSide(false); return; }
+    const ym = t.closest('[data-ymore]');
+    if (ym) { ym.disabled = true; ym.textContent = 'Lädt …'; loadSide(true); return; }
+    if (t.closest('[data-yqclear]')) { yqueue.set(yqueue.get().filter((x) => x.id === id)); return; }
+    const yd = t.closest('[data-yqdel]');
+    if (yd) { yqueue.set(yqueue.get().filter((x) => x.id !== yd.dataset.yqdel)); document.querySelectorAll('[data-yq]').forEach((b) => { if (b.dataset.yq === yd.dataset.yqdel) b.outerHTML = yqBtn(b.dataset.yq); }); return; }
+    const yu = t.closest('[data-yqup]');
+    if (yu) {
+      const l = yqueue.get(), i = l.findIndex((x) => x.id === yu.dataset.yqup);
+      if (i > 0) { const [x] = l.splice(i, 1); l.splice(i - 1, 0, x); yqueue.set(l); }
+      return;
+    }
     const more = t.closest('[data-ns="epdesc"]');
     if (more) { const open = $('.ns-ep-desc').classList.toggle('open'); more.innerHTML = open ? 'Weniger anzeigen' + I.chevUp : 'Mehr anzeigen' + I.chev; }
   };
@@ -1182,7 +1364,14 @@ async function viewShow(slug, key) {
 // Einstellungen: VPN-Datei hochladen
 async function viewSettings() {
   const my = ++viewSeq;
-  main.innerHTML = `<h1 class="ns-h1">Einstellungen</h1><p class="ns-sub">VPN, damit Server und Browser mit derselben Adresse ins Netz gehen</p>
+  main.innerHTML = `<h1 class="ns-h1">Einstellungen</h1><p class="ns-sub">Wiedergabe, VPN und Dienste</p>
+    <section class="sina-card">
+      <h2>Wiedergabe</h2>
+      <p>Gilt für dein Profil. Übersprungen wird nur, wenn die Datenbank (AniSkip) genaue Zeiten für die Folge hat.</p>
+      <label class="sina-switch"><input type="checkbox" data-pref="nina_auto_skip_intro"><span>Intro automatisch überspringen</span></label>
+      <label class="sina-switch" style="margin-top:10px"><input type="checkbox" data-pref="nina_auto_skip_outro"><span>Outro überspringen und direkt zur nächsten Folge</span></label>
+      <label class="sina-switch" style="margin-top:10px"><input type="checkbox" data-pref="nina_auto_next" data-default="1"><span>Am Ende der Folge automatisch weiter (mit Countdown)</span></label>
+    </section>
     <section class="sina-card">
       <h2>VPN-Verbindungen</h2>
       <div id="vpnList"><div class="sina-ph-msg"><div class="spin"></div></div></div>
@@ -1216,6 +1405,13 @@ async function viewSettings() {
       <div id="vpnIps"></div>
     </section>`;
   paintBrowser();
+  // Wiedergabe-Schalter: liegen als nina_…-Schlüssel im Profil (der Player liest sie direkt)
+  main.querySelectorAll('input[data-pref]').forEach((cb) => {
+    const k = cb.dataset.pref, def = cb.dataset.default === '1';
+    let v = null; try { v = localStorage.getItem(k); } catch {}
+    cb.checked = v === null ? def : v === '1';
+    cb.addEventListener('change', () => { try { localStorage.setItem(k, cb.checked ? '1' : '0'); } catch {} });
+  });
   const hdr = { 'X-Sina': '1' };
   // TMDB-Schlüssel (Filme): zeigt nur, ob einer gesetzt ist
   const tmdbMsg = (cls, t) => { $('#tmdbMsg').innerHTML = `<div class="sina-msg ${cls}">${esc(t)}</div>`; };
@@ -1767,6 +1963,7 @@ function parseRoute() {
   if (parts[0] === 'youtube') {
     if (parts[1] === 'video' && parts[2]) return { name: 'yvideo', id: parts[2] };
     if (parts[1] === 'kanal' && parts[2]) return { name: 'ychannel', id: parts[2] };
+    if (parts[1] === 'abos') return { name: 'yabos' };
     if (parts[1] === 'suche' && parts[2]) return { name: 'yt', q: parts.slice(2).join('/') };
     return { name: 'yt' };
   }
@@ -1814,6 +2011,7 @@ function route() {
   if (r.name === 'flist') return viewFilmeList(r.filter);
   if (r.name === 'yvideo') return viewYtVideo(r.id);
   if (r.name === 'ychannel') return viewYtChannel(r.id);
+  if (r.name === 'yabos') return viewYtAbos();
   if (r.name === 'search') return viewSearch(r.q);
   if (r.name === 'all') return viewAll();
   if (r.name === 'popular') return viewPopular();

@@ -6,8 +6,10 @@ html.nina-skin-on, html.nina-skin-on body { overflow-x: clip !important; }
 /* Das X im Player beendet nur den Vollbildmodus: außerhalb davon ist es überflüssig */
 .a16-player-wrapper:not(.a16-is-fullscreen) .a16-close-btn { display: none !important; }
 
-/* Mehr-Knopf der Beschreibung gibt es nur am Handy */
-#nina-skin .sina-desc-more { display: none; }
+/* Lange Beschreibungen sind überall eingeklappt (drei Zeilen), „Mehr anzeigen“ klappt sie auf */
+#nina-skin .ns-ep-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+#nina-skin .ns-ep-desc.open { display: block; -webkit-line-clamp: unset; }
+#nina-skin .sina-desc-more { display: inline-flex; margin-top: 2px; }
 
 @media (max-width: 760px) {
   /* Folgenseite: die Kopfleiste scrollt weg, der Player bleibt oben stehen (wie bei YouTube) */
@@ -22,9 +24,6 @@ html.nina-skin-on, html.nina-skin-on body { overflow-x: clip !important; }
 
   #nina-skin .ns-ep-title { font-size: 19px; line-height: 25px; margin-top: 14px !important; }
   #nina-skin .ns-ep-sub { font-size: 13px; }
-  #nina-skin .ns-ep-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  #nina-skin .ns-ep-desc.open { display: block; -webkit-line-clamp: unset; }
-  #nina-skin .sina-desc-more { display: inline-flex; margin-top: 2px; }
 
   /* Knöpfe: „Nächste Folge“ groß über die ganze Breite, der Rest zu zweit */
   #nina-skin .ns-ep-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }

@@ -28,16 +28,19 @@ use crate::{AppState, UA};
 
 static URI_ATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"URI="([^"]+)""#).unwrap());
 
-/// Höchstens so viel RAM für vorgeladene/gepufferte Segmente auf dem Server (~160 MB).
-const SEG_CACHE_MAX_BYTES: usize = 160 * 1024 * 1024;
+/// Höchstens so viel RAM für vorgeladene/gepufferte Segmente auf dem Server (~320 MB).
+const SEG_CACHE_MAX_BYTES: usize = 320 * 1024 * 1024;
 /// Einzelnes Segment nur puffern, wenn es höchstens 20 MB groß ist ( keine ganzen MP4-Filme in den RAM ziehen).
 const SEG_MAX_BYTES: usize = 20 * 1024 * 1024;
 /// So lange bleibt ein Segment im Server-Puffer gültig.
 const SEG_TTL: Duration = Duration::from_secs(180);
 /// Wie viele folgende Segmente einer Playlist der Server im Voraus übers VPN in den RAM lädt.
-const PREFETCH_AHEAD: usize = 4;
+/// Mehrere Segmente parallel gleichen die hohe Latenz des VPN aus (eine einzelne Verbindung schafft dort nur einen Bruchteil).
+const PREFETCH_AHEAD: usize = 10;
 /// Höchstens so viele Hintergrund-Prefetches gleichzeitig.
-const PREFETCH_CONCURRENCY: usize = 3;
+const PREFETCH_CONCURRENCY: usize = 6;
+/// So viele Segmente lädt der Server direkt nach dem Abruf einer Medien-Playlist vor (schneller Start).
+const PREFETCH_START: usize = 6;
 
 #[derive(Clone)]
 struct CachedSeg {
@@ -470,7 +473,7 @@ async fn forward(
             // Erste Segmente einer frisch geladenen Medien-Playlist sofort im Hintergrund vorladen
             if let Ok(s) = SEG_STORE.lock() {
                 if let Some((_, list)) = s.last_playlist.get(&format!("{referer}\n{}", base.as_str())) {
-                    let first_few: Vec<String> = list.iter().take(3).cloned().collect();
+                    let first_few: Vec<String> = list.iter().take(PREFETCH_START).cloned().collect();
                     drop(s);
                     for u in first_few {
                         let st = st.clone();
@@ -508,22 +511,7 @@ async fn forward(
         && resp.content_length().map(|l| (l as usize) <= SEG_MAX_BYTES).unwrap_or(true);
     if can_cache_seg {
         spawn_prefetch(&st, orig_url, referer);
-        if let Ok(bytes) = resp.bytes().await {
-            if bytes.len() <= SEG_MAX_BYTES {
-                cache_put(seg_key(orig_url, referer), ctype.clone(), bytes.clone());
-            }
-            let mut b = Response::builder()
-                .status(status)
-                .header(header::CONTENT_LENGTH, bytes.len())
-                .header("x-sina-cache", "MISS");
-            if !ctype.is_empty() {
-                b = b.header(header::CONTENT_TYPE, ctype);
-            }
-            return b
-                .body(Body::from(bytes))
-                .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "Fehler"));
-        }
-        return plain(StatusCode::BAD_GATEWAY, "Segment abgebrochen");
+        return stream_and_cache(resp, seg_key(orig_url, referer), ctype);
     }
 
     let mut b = Response::builder().status(status);
@@ -534,6 +522,60 @@ async fn forward(
         }
     }
     b.body(Body::from_stream(resp.bytes_stream()))
+        .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "Fehler"))
+}
+
+/// Reicht ein Segment sofort Stück für Stück an den Browser weiter (das erste Byte kommt ohne Warten aufs ganze
+/// Segment) und legt es nebenbei im RAM-Puffer ab. Bricht der Browser ab, lädt der Server trotzdem fertig,
+/// damit der nächste Versuch aus dem Puffer kommt.
+fn stream_and_cache(resp: reqwest::Response, key: String, ctype: String) -> Response {
+    use futures_util::StreamExt;
+    let len = resp.content_length();
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Bytes, std::io::Error>>(64);
+    let cache_ctype = ctype.clone();
+    tokio::spawn(async move {
+        let mut upstream = resp.bytes_stream();
+        let mut buf: Vec<u8> = Vec::with_capacity(len.unwrap_or(0).min(SEG_MAX_BYTES as u64) as usize);
+        let mut too_big = false;
+        let mut client_gone = false;
+        while let Some(chunk) = upstream.next().await {
+            match chunk {
+                Ok(c) => {
+                    if !too_big {
+                        if buf.len() + c.len() > SEG_MAX_BYTES {
+                            too_big = true;
+                            buf = Vec::new();
+                        } else {
+                            buf.extend_from_slice(&c);
+                        }
+                    }
+                    if !client_gone && tx.send(Ok(c)).await.is_err() {
+                        client_gone = true;
+                        if too_big {
+                            return;
+                        }
+                    }
+                }
+                Err(e) => {
+                    let _ = tx.send(Err(std::io::Error::other(e.to_string()))).await;
+                    return;
+                }
+            }
+        }
+        let complete = len.is_none_or(|l| l as usize == buf.len());
+        if !too_big && complete && !buf.trim_ascii_start().starts_with(b"#EXTM3U") {
+            cache_put(key, cache_ctype, Bytes::from(buf));
+        }
+    });
+    let body = futures_util::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|x| (x, rx)) });
+    let mut b = Response::builder().status(StatusCode::OK).header("x-sina-cache", "MISS");
+    if let Some(l) = len {
+        b = b.header(header::CONTENT_LENGTH, l);
+    }
+    if !ctype.is_empty() {
+        b = b.header(header::CONTENT_TYPE, ctype);
+    }
+    b.body(Body::from_stream(body))
         .unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR, "Fehler"))
 }
 

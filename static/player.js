@@ -518,14 +518,14 @@
         // Buffer optimization for lower resolutions
         if (hls && hls.config) {
           if (targetH <= 480) {
-            hls.config.maxBufferLength = 25;
-            hls.config.maxBufferSize = 20 * 1024 * 1024;
+            hls.config.maxBufferLength = 120;
+            hls.config.maxBufferSize = 60 * 1024 * 1024;
           } else if (targetH <= 720) {
-            hls.config.maxBufferLength = 45;
-            hls.config.maxBufferSize = 40 * 1024 * 1024;
+            hls.config.maxBufferLength = 120;
+            hls.config.maxBufferSize = 90 * 1024 * 1024;
           } else {
-            hls.config.maxBufferLength = 90;
-            hls.config.maxBufferSize = 100 * 1024 * 1024;
+            hls.config.maxBufferLength = 120;
+            hls.config.maxBufferSize = 120 * 1000 * 1000;
           }
         }
       }
@@ -1963,7 +1963,39 @@
       reportProgress(false);
       saveEpisodePosition();
       updateSkipButton();
+      autoSkipTick();
     });
+
+    // ========================================================
+    // AUTO-SKIP (Einstellung pro Profil): Intro/Outro aus der Datenbank automatisch überspringen
+    // ========================================================
+    const AUTO_SKIP_INTRO_KEY = 'nina_auto_skip_intro';
+    const AUTO_SKIP_OUTRO_KEY = 'nina_auto_skip_outro';
+    const prefOn = (k) => { try { return localStorage.getItem(k) === '1'; } catch (_) { return false; } };
+    // pro Folge nur einmal, damit man nach dem Skip trotzdem zurückspulen kann
+    let autoSkippedOp = false;
+    let autoSkippedEd = false;
+    const resetAutoSkip = () => { autoSkippedOp = false; autoSkippedEd = false; };
+    window.addEventListener('ninaA16EpisodeSwitched', resetAutoSkip);
+    // neue Quelle: alte Zeiten der vorigen Folge nicht weiterverwenden (werden bei loadedmetadata neu geholt)
+    video.addEventListener('loadstart', () => { resetAutoSkip(); aniSkipTimes = null; aniSkipQueried = false; });
+
+    function autoSkipTick() {
+      if (!aniSkipTimes || sbSegments() || video.paused || video.seeking || !video.duration || !isFinite(video.duration)) return;
+      const cur = video.currentTime;
+      const op = aniSkipTimes.op;
+      if (op && !autoSkippedOp && prefOn(AUTO_SKIP_INTRO_KEY) && cur >= op.startTime && cur < op.endTime - 1) {
+        autoSkippedOp = true;
+        skipIntroAction();
+        return;
+      }
+      const ed = aniSkipTimes.ed;
+      if (ed && !autoSkippedEd && prefOn(AUTO_SKIP_OUTRO_KEY) && cur >= ed.startTime && cur < ed.endTime - 1) {
+        autoSkippedEd = true;
+        currentSkipMode = 'aniskip_ed';
+        skipOutroAction();
+      }
+    }
 
     video.addEventListener('pause', () => {
       reportProgress(true);
@@ -2100,7 +2132,10 @@
       reportProgress(true);
 
       const nextUrl = getNextEpisodeUrl();
-      if (!getAutoNext() || !nextUrl) return;
+      if (!nextUrl) return;
+      // Einstellung „Outro überspringen“: am Ende ohne Countdown direkt weiter
+      if (prefOn(AUTO_SKIP_OUTRO_KEY)) { goToNextEpisode(nextUrl); return; }
+      if (!getAutoNext()) return;
 
       // Retrieve title label if possible
       let label = 'Nächste Folge';

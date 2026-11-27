@@ -47,6 +47,17 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
 - `#/youtube`: Startseite mit den Themenkanälen von YouTube (Musik, Nachrichten, Sport, Lernen), Suche mit
   Vorschlägen und „Mehr laden“, Kanalseiten (`#/youtube/kanal/<UC…>`, Reiter „Videos“) und Videoseiten
   (`#/youtube/video/<id>`) mit Kapiteln und ähnlichen Videos. Ohne Konto, ohne Shorts, ohne Kommentare, ohne Werbung.
+- **Abos pro Profil** (ohne YouTube-Konto): „Abonnieren“ auf Kanal- und Videoseite. Die Liste liegt auf dem Server
+  (`/data/profiles/yt-abos-<profil>.json`, `GET/POST /api/yt/abos?p=`) und wird pro Eintrag geändert, damit ein Gerät mit
+  altem Stand keine Abos überschreibt. Gast hat keine Abos. `#/youtube/abos` zeigt die neuesten Videos aller Abos
+  (`/api/yt/feed?p=`: höchstens 60 Kanäle, 4 Anfragen gleichzeitig, nach „kein Bot“ keine weiteren; sortiert nach
+  „vor 3 Stunden“ usw.). Auf der YouTube-Startseite stehen „Neu aus deinen Abos“ und „Für dich“ (Vorschläge von YouTube
+  zu den letzten drei geschauten Videos, Abo-Kanäle zuerst, Gesehenes fliegt raus).
+- **Warteschlange:** Der Knopf oben links auf jeder Video-Karte reiht das Video ein (im Profil-Stand, max. 50). Die
+  Videoseite zeigt sie rechts über den Vorschlägen (nach vorne, entfernen, leeren); am Ende läuft automatisch das
+  erste Video der Warteschlange, sonst der erste Vorschlag. Ein Video verlässt die Warteschlange, sobald es abspielt.
+- **Seitenleiste „Als Nächstes“:** Filter „Alle“ (Vorschläge von YouTube) oder „Von ‹Kanal›“, jeweils mit „Mehr laden“
+  (`/api/yt/related?id=&cont=` über die `next`-Fortsetzung). Ohne Konto schlägt YouTube eher allgemein Beliebtes vor.
 - Abgespielt wird über **HLS**: Die Apple-Clients von YouTube (visionOS, sonst iOS) bekommen ein fertiges Manifest,
   ohne PO-Token und ohne JavaScript-Prüfung. Sina kürzt die Master-Playlist auf H.264 (die Segmente sind MPEG-TS,
   VP9 darin spielt kein Browser) und schickt Manifest und Segmente durch `/api/hls`, weil die Adressen nur für die
@@ -105,6 +116,8 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
 4. **Player:** Der Android-16-Player aus der NINA-Erweiterung (`static/player.js`, `player.css`) läuft unverändert bis auf
    eine kleine Schnittstelle (`static/shim.js`). Er hat Gesten und Tasten, Geschwindigkeit, Qualität, Bild-in-Bild,
    Intro/Outro überspringen (AniSkip), Auto-Weiter und merkt sich die Position.
+   Unter Einstellungen → Wiedergabe lässt sich pro Profil einschalten, dass Intros aus der Datenbank automatisch
+   übersprungen werden und beim Outro (oder am Ende) ohne Countdown die nächste Folge startet.
 5. **ani.pm:** Gibt es die Folge dort, erscheinen die Knöpfe „Eng-Dub“ und „Eng-Sub“. ani.pm blockt Server-Anfragen
    oft (Cloudflare), deshalb holt der Chromium im Container diese Daten.
 6. **Fortschritt:** Position und „gesehen“ speichert der Player im Browser (localStorage).
