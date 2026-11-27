@@ -557,7 +557,10 @@ pub async fn img(State(st): State<Arc<AppState>>, Query(q): Query<ImgQ>) -> Resp
         if host.is_empty() {
             return plain(StatusCode::BAD_REQUEST, "Ungültige Adresse");
         }
-        if host == "image.tmdb.org" && parsed.as_ref().is_some_and(|x| x.path().starts_with("/t/p/")) {
+        if host == "images.justwatch.com" && parsed.as_ref().is_some_and(|x| x.path().starts_with("/icon/")) {
+            // Anbieter-Logos von JustWatch (Filme)
+            (u.to_string(), "https://www.justwatch.com/".to_string())
+        } else if host == "image.tmdb.org" && parsed.as_ref().is_some_and(|x| x.path().starts_with("/t/p/")) {
             // Poster und Anbieter-Logos von TMDB (Filme)
             (u.to_string(), "https://www.themoviedb.org/".to_string())
         } else if crate::yt::is_image_host(host) {

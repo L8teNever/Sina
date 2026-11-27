@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127e">
-<link rel="stylesheet" href="player.css?v=20261127e">
-<link rel="stylesheet" href="tv.css?v=20261127e">
-<link rel="stylesheet" href="mobile.css?v=20261127e">
+<link rel="stylesheet" href="skin.css?v=20261127j">
+<link rel="stylesheet" href="player.css?v=20261127j">
+<link rel="stylesheet" href="tv.css?v=20261127j">
+<link rel="stylesheet" href="mobile.css?v=20261127j">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127e"></script>
-<script src="shim.js?v=20261127e"></script>
-<script src="player.js?v=20261127e"></script>
-<script src="tv.js?v=20261127e"></script>
+<script src="hls.min.js?v=20261127j"></script>
+<script src="shim.js?v=20261127j"></script>
+<script src="player.js?v=20261127j"></script>
+<script src="tv.js?v=20261127j"></script>
 <script>
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
@@ -836,7 +836,7 @@ async function viewYtVideo(id) {
 // ---------- Filme (wo läuft was – TMDB, Streaming-Daten von JustWatch) ----------
 const FH = { home: '#/filme', search: (q) => `#/filme/suche/${encodeURIComponent(q)}`, title: (t, id) => `#/filme/titel/${t}/${id}`, list: (f) => `#/filme/liste${f ? '/' + f : ''}` };
 const tmdbImg = (path, size) => (path ? '/api/img?u=' + encodeURIComponent('https://image.tmdb.org/t/p/' + (size || 'w342') + path) : '');
-const FILME_HINWEIS = `<p class="sina-tmdb">Daten von <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>, Streaming-Angaben von <a href="https://www.justwatch.com/de" target="_blank" rel="noopener">JustWatch</a>. Sina nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert.</p>`;
+const FILME_HINWEIS = `<p class="sina-tmdb">Daten von <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">TMDB</a>, Streaming-Angaben und Links von <a href="https://www.justwatch.com/de" target="_blank" rel="noopener">JustWatch</a>. Sina nutzt die TMDB-API, ist aber nicht von TMDB unterstützt oder zertifiziert.</p>`;
 // Merkliste/gesehen pro Profil liegt auf dem Server (auch das cloudy-Menü schreibt dort). Gast speichert nichts.
 let filmeList = null;
 async function loadFilmeList(force) {
@@ -866,12 +866,21 @@ const fcard = (t, mine) => {
     <div class="cv">${t.poster ? `<img src="${esc(tmdbImg(t.poster))}" alt="" loading="lazy" decoding="async">` : `<span class="ph">${esc((t.title || '?').slice(0, 1))}</span>`}${badge}</div>
     <b>${esc(t.title)}</b><small>${esc([t.year, t.type === 'tv' ? 'Serie' : 'Film'].filter(Boolean).join(' · '))}</small></a>`;
 };
-const provRow = (label, list) => (list && list.length ? `<div class="sina-prov"><span>${label}</span><div>${list.map((p) => `<span class="sina-provi" title="${esc(p.name)}">${p.logo ? `<img src="${esc(tmdbImg(p.logo, 'w92'))}" alt="" loading="lazy">` : ''}<small>${esc(p.name)}</small></span>`).join('')}</div></div>` : '');
+// Logo: von JustWatch (logoHost „jw“) oder TMDB, beides über /api/img
+const provLogo = (p) => (!p.logo ? '' : p.logoHost === 'jw' ? '/api/img?u=' + encodeURIComponent('https://images.justwatch.com' + p.logo) : tmdbImg(p.logo, 'w92'));
+// Ein Anbieter: mit direktem Link (JustWatch) zum Film beim Anbieter, dazu Preis und Qualität
+const provChip = (p, withPrice) => {
+  const inner = `${p.logo ? `<img src="${esc(provLogo(p))}" alt="" loading="lazy">` : ''}<small>${esc(p.name)}</small>${withPrice && p.price ? `<em>${esc(p.price)}</em>` : ''}${p.quality ? `<i>${esc(p.quality)}</i>` : ''}`;
+  return p.url ? `<a class="sina-provi" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="${esc(p.name)} öffnen">${inner}</a>` : `<span class="sina-provi" title="${esc(p.name)}">${inner}</span>`;
+};
+const provRow = (label, list, withPrice) => (list && list.length ? `<div class="sina-prov"><span>${label}</span><div>${list.map((p) => provChip(p, withPrice)).join('')}</div></div>` : '');
 const provBlock = (pv) => {
   if (!pv) return '<p class="ns-muted">Keine Angaben.</p>';
-  const rows = provRow('Im Abo', pv.flatrate) + provRow('Gratis', pv.free) + provRow('Mit Werbung', pv.ads) + provRow('Leihen', pv.rent) + provRow('Kaufen', pv.buy);
+  const rows = provRow('Im Abo', pv.flatrate) + provRow('Gratis', pv.free) + provRow('Mit Werbung', pv.ads) + provRow('Leihen', pv.rent, true) + provRow('Kaufen', pv.buy, true) + provRow('Im Kino', pv.cinema);
+  const direct = [pv.flatrate, pv.free, pv.ads, pv.rent, pv.buy].some((l) => (l || []).some((p) => p.url));
   return (rows || '<p class="ns-muted">Läuft gerade bei keinem Streamingdienst in Deutschland.</p>')
-    + (pv.link ? `<a class="ns-tonal sina-provlink" href="${esc(pv.link)}" target="_blank" rel="noopener">${I.web}Angebote ansehen (TMDB/JustWatch)</a><p class="ns-muted sina-provnote">Der Link führt zur Übersicht bei TMDB/JustWatch, nicht direkt zu Netflix &amp; Co.</p>` : '');
+    + (direct ? '<p class="ns-muted sina-provnote">Antippen öffnet den Film direkt beim Anbieter.</p>'
+      : pv.link ? `<a class="ns-tonal sina-provlink" href="${esc(pv.link)}" target="_blank" rel="noopener noreferrer">${I.web}Angebote ansehen (TMDB/JustWatch)</a>` : '');
 };
 function filmeSearchForm(q) {
   return `<form class="sina-ksearch" id="fSearch"><label>${I.search}<input type="search" placeholder="Film oder Serie suchen …" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></label></form>`;
@@ -934,12 +943,14 @@ async function viewFilmeTitle(type, id) {
         <p class="ns-ep-sub">${esc(meta)}${t.original && t.original !== t.title ? ' · ' + esc(t.original) : ''}</p>
         ${t.genres.length ? `<p class="ns-muted">${esc(t.genres.join(', '))}</p>` : ''}
         <div class="sina-row" id="fActs"></div>
-        ${t.overview ? `<p class="ns-ep-sub ns-ep-desc open">${esc(t.overview)}</p>` : ''}
+        ${t.overview ? `<p class="ns-ep-sub ns-ep-desc">${esc(t.overview)}</p>${t.overview.length > 160 ? `<button class="ns-more sina-desc-more" data-ns="epdesc">Mehr anzeigen${I.chev}</button>` : ''}` : ''}
         <section class="sina-card"><h2>Wo läuft es? (Deutschland)</h2>${provBlock(t.providers)}</section>
       </div>
     </div>${FILME_HINWEIS}`;
   paint();
   main.onclick = async (ev) => {
+    const more = ev.target.closest('[data-ns="epdesc"]');
+    if (more) { const open = $('.ns-ep-desc').classList.toggle('open'); more.innerHTML = open ? 'Weniger anzeigen' + I.chevUp : 'Mehr anzeigen' + I.chev; return; }
     const b = ev.target.closest('[data-fflag]');
     if (!b) return;
     const flag = b.dataset.fflag, cur = (filmeList.map[type + ':' + id] || {})[flag];
@@ -976,7 +987,7 @@ async function viewFilmeList(filter) {
         const el = box.querySelector(`[data-fk="${k}"] [data-pv]`);
         if (!el) continue;
         const abo = pv ? [...(pv.flatrate || []), ...(pv.free || []), ...(pv.ads || [])] : [];
-        el.innerHTML = abo.length ? abo.slice(0, 6).map((p) => (p.logo ? `<img src="${esc(tmdbImg(p.logo, 'w92'))}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy">` : `<small>${esc(p.name)}</small>`)).join('') : `<small class="ns-muted">${pv && ((pv.rent || []).length || (pv.buy || []).length) ? 'nur leihen/kaufen' : 'gerade nirgends im Abo'}</small>`;
+        el.innerHTML = abo.length ? abo.slice(0, 6).map((p) => (p.logo ? `<img src="${esc(provLogo(p))}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy">` : `<small>${esc(p.name)}</small>`)).join('') : `<small class="ns-muted">${pv && ((pv.rent || []).length || (pv.buy || []).length) ? 'nur leihen/kaufen' : 'gerade nirgends im Abo'}</small>`;
       }
     } catch { break; }
   }

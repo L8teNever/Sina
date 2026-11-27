@@ -24,6 +24,10 @@ use crate::{ApiError, AppState};
 type St = State<Arc<AppState>>;
 
 const API: &str = "https://api.themoviedb.org/3";
+/// Inoffizielle Schnittstelle von JustWatch: aktueller als TMDB und mit direkten Links zu den Anbietern.
+/// Klappt sie nicht, gelten die Angaben von TMDB.
+const JW_API: &str = "https://apis.justwatch.com/graphql";
+const T_JW: Duration = Duration::from_secs(6 * 3600);
 const T_SEARCH: Duration = Duration::from_secs(1800);
 const T_DETAIL: Duration = Duration::from_secs(12 * 3600);
 const MAX_ITEMS: usize = 2000;
@@ -216,6 +220,130 @@ pub fn parse_detail(v: &Value, ty: &str) -> Value {
     })
 }
 
+// ---------- JustWatch (direkte Links, aktuelle Abo-Angebote) ----------
+
+const JW_QUERY: &str = "query S($q:String!,$c:Country!,$l:Language!){popularTitles(country:$c,first:10,filter:{searchQuery:$q}){edges{node{objectType content(country:$c,language:$l){externalIds{tmdbId}} offers(country:$c,platform:WEB){monetizationType presentationType standardWebURL retailPrice(language:$l) package{clearName packageId icon}}}}}}";
+
+/// Höher = besser
+fn quality_rank(q: &str) -> u8 {
+    match q {
+        "_4K" => 4,
+        "HD" => 3,
+        "SD" => 2,
+        _ => 1,
+    }
+}
+
+fn quality_label(q: &str) -> &'static str {
+    match q {
+        "_4K" => "4K",
+        "HD" => "HD",
+        "SD" => "SD",
+        _ => "",
+    }
+}
+
+/// "12,99€" → 12.99 (zum Vergleichen)
+fn price_value(p: &str) -> f64 {
+    p.chars().filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.').collect::<String>().replace(',', ".").parse().unwrap_or(f64::MAX)
+}
+
+/// Angebote aus einer JustWatch-Antwort für genau diesen Titel (Typ und TMDB-ID müssen passen, sonst None)
+pub fn parse_justwatch(v: &Value, ty: &str, tmdb_id: u64) -> Option<Value> {
+    let want = if ty == "tv" { "SHOW" } else { "MOVIE" };
+    let node = v["data"]["popularTitles"]["edges"].as_array()?.iter().map(|e| &e["node"]).find(|n| {
+        n["objectType"].as_str() == Some(want) && n["content"]["externalIds"]["tmdbId"].as_str().and_then(|t| t.parse::<u64>().ok()) == Some(tmdb_id)
+    })?;
+    let mut groups: std::collections::BTreeMap<&str, Vec<Value>> = Default::default();
+    for o in node["offers"].as_array().into_iter().flatten() {
+        let key = match o["monetizationType"].as_str().unwrap_or("") {
+            "FLATRATE" => "flatrate",
+            "FREE" => "free",
+            "ADS" => "ads",
+            "RENT" => "rent",
+            "BUY" => "buy",
+            "CINEMA" => "cinema",
+            _ => continue,
+        };
+        let Some(pid) = o["package"]["packageId"].as_u64() else { continue };
+        let url = o["standardWebURL"].as_str().filter(|u| u.starts_with("https://") && url::Url::parse(u).is_ok());
+        let q = o["presentationType"].as_str().unwrap_or("");
+        let price = o["retailPrice"].as_str().unwrap_or("").to_string();
+        let logo = o["package"]["icon"].as_str().filter(|i| i.starts_with("/icon/") && !i.contains("..")).map(|i| i.replace("{profile}", "s100").replace("{format}", "png"));
+        let list = groups.entry(key).or_default();
+        match list.iter_mut().find(|p| p["id"].as_u64() == Some(pid)) {
+            Some(p) => {
+                // je Anbieter einmal: beste Qualität, günstigster Preis
+                if quality_rank(q) > quality_rank(p["q"].as_str().unwrap_or("")) {
+                    p["q"] = json!(q);
+                    p["quality"] = json!(quality_label(q));
+                }
+                if !price.is_empty() && price_value(&price) < price_value(p["price"].as_str().unwrap_or("")) {
+                    p["price"] = json!(price);
+                }
+                if p["url"].is_null() {
+                    p["url"] = json!(url);
+                }
+            }
+            None => list.push(json!({
+                "id": pid,
+                "name": o["package"]["clearName"].as_str().unwrap_or(""),
+                "logo": logo,
+                "logoHost": "jw",
+                "url": url,
+                "price": price,
+                "q": q,
+                "quality": quality_label(q),
+                "order": list.len(),
+            })),
+        }
+    }
+    let get = |k: &str| groups.get(k).cloned().unwrap_or_default();
+    Some(json!({
+        "flatrate": get("flatrate"),
+        "free": get("free"),
+        "ads": get("ads"),
+        "rent": get("rent"),
+        "buy": get("buy"),
+        "cinema": get("cinema"),
+        "source": "justwatch",
+    }))
+}
+
+async fn justwatch_search(q: &str) -> Option<Value> {
+    let body = json!({ "query": JW_QUERY, "variables": { "q": q, "c": "DE", "l": "de" } });
+    let r = CLIENT.post(JW_API).json(&body).timeout(Duration::from_secs(6)).send().await.ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    let v: Value = r.json().await.ok()?;
+    v.get("errors").is_none().then_some(v)
+}
+
+/// Angebote von JustWatch (deutscher, sonst Originaltitel), 6 h gemerkt. None = nicht gefunden oder nicht erreichbar.
+async fn justwatch_offers(st: &AppState, ty: &str, id: u64, title: &str, original: &str) -> Option<Value> {
+    let ck = format!("filme:jw:{ty}:{id}");
+    if let Some(v) = st.cache.get(&ck, T_JW) {
+        return (!v.is_null()).then_some(v);
+    }
+    // erst der deutsche Titel, dann (falls anders) der Originaltitel
+    let mut queries = vec![title];
+    if !original.trim().is_empty() && original != title {
+        queries.push(original);
+    }
+    let mut found = None;
+    for q in queries.into_iter().filter(|q| !q.trim().is_empty()) {
+        // nicht erreichbar: nichts merken, beim nächsten Mal nochmal versuchen
+        let v = justwatch_search(q).await?;
+        found = parse_justwatch(&v, ty, id);
+        if found.is_some() {
+            break;
+        }
+    }
+    st.cache.put(ck, found.clone().unwrap_or(Value::Null));
+    found
+}
+
 // ---------- Endpunkte: Suche und Details ----------
 
 #[derive(Deserialize)]
@@ -244,7 +372,14 @@ async fn detail_of(st: &AppState, ty: &str, id: u64) -> Result<Value, ApiError> 
         return Ok(v);
     }
     let r = tmdb(&format!("/{ty}/{id}"), &[("language", "de-DE"), ("append_to_response", "watch/providers")]).await?;
-    let v = parse_detail(&r, ty);
+    let mut v = parse_detail(&r, ty);
+    // Angebote lieber von JustWatch (aktueller, direkte Links); der Link zur TMDB-Übersicht bleibt
+    let title = v["title"].as_str().unwrap_or("").to_string();
+    let original = v["original"].as_str().unwrap_or("").to_string();
+    if let Some(mut jw) = justwatch_offers(st, ty, id, &title, &original).await {
+        jw["link"] = v["providers"]["link"].clone();
+        v["providers"] = jw;
+    }
     st.cache.put(ck, v.clone());
     Ok(v)
 }
@@ -287,7 +422,7 @@ pub async fn providers(State(st): St, Query(p): Query<ProvidersQ>) -> Result<Jso
                 (format!("{ty}:{id}"), v)
             }
         })
-        .buffer_unordered(4)
+        .buffer_unordered(3)
         .collect()
         .await;
     let mut out = Map::new();
@@ -436,6 +571,32 @@ mod tests {
         let d = parse_detail(&json!({"id": 438631, "title": "Dune", "runtime": 155, "genres": [{"name": "Sci-Fi"}], "watch/providers": v}), "movie");
         assert_eq!(d["runtime"], 155);
         assert_eq!(d["providers"]["flatrate"][1]["name"], "Disney Plus");
+    }
+
+    #[test]
+    fn justwatch_angebote() {
+        let v: Value = serde_json::from_str(include_str!("testdata_justwatch.json")).unwrap();
+        let p = parse_justwatch(&v, "movie", 969681).unwrap();
+        let abo: Vec<&str> = p["flatrate"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap()).collect();
+        assert!(abo.contains(&"Netflix"), "{abo:?}");
+        let nf = p["flatrate"].as_array().unwrap().iter().find(|x| x["name"] == "Netflix").unwrap();
+        assert_eq!(nf["url"], "https://www.netflix.com/title/82647423");
+        assert_eq!(nf["quality"], "HD", "SD und HD zusammengefasst, das beste bleibt");
+        assert!(nf["logo"].as_str().unwrap().starts_with("/icon/") && !nf["logo"].as_str().unwrap().contains('{'));
+        let apple = p["rent"].as_array().unwrap().iter().find(|x| x["name"] == "Apple TV Store").unwrap();
+        assert_eq!(apple["quality"], "4K");
+        assert!(apple["price"].as_str().unwrap().contains("4,99"));
+        assert_eq!(p["rent"].as_array().unwrap().iter().filter(|x| x["name"] == "Apple TV Store").count(), 1);
+        // falsche TMDB-ID oder falscher Typ: kein Treffer
+        assert!(parse_justwatch(&v, "movie", 1).is_none());
+        assert!(parse_justwatch(&v, "tv", 969681).is_none());
+        // Links nur mit https
+        let mut bad = v.clone();
+        bad["data"]["popularTitles"]["edges"][0]["node"]["offers"][0]["standardWebURL"] = json!("javascript:alert(1)");
+        let p2 = parse_justwatch(&bad, "movie", 969681).unwrap();
+        assert!(p2.to_string().contains("netflix.com"), "andere Netflix-Angebote haben noch einen Link");
+        assert!(!p2.to_string().contains("javascript:"));
+        assert_eq!(price_value("12,99€"), 12.99);
     }
 
     #[test]
