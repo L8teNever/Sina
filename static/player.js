@@ -516,7 +516,11 @@
         }
 
         // Buffer optimization for lower resolutions
-        if (hls && hls.config) {
+        if (hls && hls.config && window.SINA_TV) {
+          // Fernseher: wenig Speicher für Video, ein zu großer Puffer bremst oder bricht ab
+          hls.config.maxBufferLength = 60;
+          hls.config.maxBufferSize = 50 * 1000 * 1000;
+        } else if (hls && hls.config) {
           if (targetH <= 480) {
             hls.config.maxBufferLength = 120;
             hls.config.maxBufferSize = 60 * 1024 * 1024;
@@ -837,7 +841,7 @@
     }
     let pvLast = 0;
     function updatePreview(pos, t) {
-      if (!prevBox) return;
+      if (!prevBox || window.SINA_TV) return;   // Fernseher: kein zweites Video für die Vorschau (zu schwer)
       const W = timeline.clientWidth || 1, half = 114;
       prevBox.style.setProperty('left', Math.max(half, Math.min(W - half, pos * W)) + 'px', 'important');
       if (!pvEnsure()) { prevBox.classList.remove('ready'); return; }

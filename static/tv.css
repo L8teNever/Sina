@@ -111,3 +111,23 @@ html.sina-tv::-webkit-scrollbar { display: none; }
 #nina-skin .sina-castlock .scl-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 #nina-skin .sr-quals { display: flex; flex-wrap: wrap; gap: 6px; }
 #nina-skin .sr-quals .sr-pill { flex: 1 1 60px; }
+
+/* Fernseher: leichte Darstellung. TV-Browser (z. B. Samsung Tizen) haben schwache Grafik,
+   Weichzeichner, Schatten und Animationen kosten dort spürbar Leistung und bremsen das Video. */
+html.sina-tv *, html.sina-tv *::before, html.sina-tv *::after {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  animation-duration: .001s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: .001s !important; transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+html.sina-tv #nina-skin .ns-backdrop { display: none !important; }
+html.sina-tv #nina-skin .ns-player-ph img { filter: brightness(.45) !important; transform: none !important; }
+html.sina-tv #nina-skin :is(.ns-card, .ns-ep, .sina-card, .sina-sheet, .ns-hero) { box-shadow: none !important; }
+html.sina-tv .a16-pause-blur.a16-paused video.a16-managed-video { filter: brightness(.45) !important; transform: none !important; }
+html.sina-tv .a16-prev { display: none !important; }
+/* ohne Weichzeichner brauchen die halbdurchsichtigen Flächen mehr Deckkraft, damit man sie lesen kann */
+html.sina-tv :is(.a16-bottom-dock, .a16-top-bar, .a16-menu-popover, .a16-next-episode-card, .a16-skip-btn) { background: rgba(18, 18, 22, .92) !important; }
+html.sina-tv #nina-skin .sina-modal { background: rgba(0, 0, 0, .85); }
+
+/* Mauszeiger (Zeigefernbedienung) nach kurzer Zeit ohne Bewegung ausblenden – überall, auch über Knöpfen */
+html.sina-tv.sina-nocursor, html.sina-tv.sina-nocursor * { cursor: none !important; }

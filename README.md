@@ -81,6 +81,8 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
 
 - **Fernseher-Modus:** Auf Samsung (Tizen), LG (webOS), Sony, Fire TV, Android TV, Roku und ähnlichen Geräten schaltet
   Sina in den Fernseher-Modus: größere Oberfläche, deutlicher Fokusrahmen, Steuerung mit der Fernbedienung.
+  Dort läuft Sina bewusst leicht: keine Weichzeichner, Schatten und Animationen, keine Vorschaubilder an der Zeitleiste,
+  kleinerer Video-Puffer (60 s / 50 MB). Der Mauszeiger der Zeigefernbedienung verschwindet nach 3 s ohne Bewegung.
   Mit `?tv=1` an der Adresse oder unter ⚙ Einstellungen → „Dieses Gerät“ lässt sich der Modus erzwingen oder abschalten.
 - **TV-Steuerkreuz:** Pfeiltasten bewegen den Fokus, OK öffnet, Zurück geht zurück. Im Player spulen links/rechts ±10 s,
   OK pausiert, die Medientasten (Play/Pause, Vor, Zurück) gehen auch.

@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261127l">
-<link rel="stylesheet" href="player.css?v=20261127l">
-<link rel="stylesheet" href="tv.css?v=20261127l">
-<link rel="stylesheet" href="mobile.css?v=20261127l">
+<link rel="stylesheet" href="skin.css?v=20261128a">
+<link rel="stylesheet" href="player.css?v=20261128a">
+<link rel="stylesheet" href="tv.css?v=20261128a">
+<link rel="stylesheet" href="mobile.css?v=20261128a">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,12 +99,16 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261127l"></script>
-<script src="shim.js?v=20261127l"></script>
-<script src="player.js?v=20261127l"></script>
-<script src="tv.js?v=20261127l"></script>
+<script src="hls.min.js?v=20261128a"></script>
+<script src="shim.js?v=20261128a"></script>
+<script src="player.js?v=20261128a"></script>
+<script src="tv.js?v=20261128a"></script>
 <script>
 'use strict';
+// Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
+const HLS_BUF = window.SINA_TV
+  ? { maxBufferLength: 60, maxMaxBufferLength: 90, maxBufferSize: 50 * 1000 * 1000, backBufferLength: 15 }
+  : { maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60 };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -503,7 +507,7 @@ async function viewKinoFilm(id) {
       player.video = v;
       const ok = () => { ph.classList.add('hidden'); v.play().catch(() => {}); };
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
+        const hls = new Hls({ ...HLS_BUF, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         v.__hlsInstance = hls;
         hls.loadSource(proxied(s.m3u8, s.referer));
@@ -960,7 +964,7 @@ async function viewYtVideo(id) {
         if (l.some((x) => x.id === id)) yqueue.set(l.filter((x) => x.id !== id));
       };
       if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
+        const hls = new Hls({ ...HLS_BUF, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         el.__hlsInstance = hls;
         hls.loadSource(s.m3u8 + '&audio=' + encodeURIComponent(audioPref()));
@@ -1689,7 +1693,7 @@ async function viewEpisode(slug, key, num) {
       v.addEventListener('loadedmetadata', onMeta, { once: true });
       v.addEventListener('error', () => fail('Das Video konnte nicht abgespielt werden.'), { once: true });
       if (s.m3u8 && window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 120, maxMaxBufferLength: 240, maxBufferSize: 120 * 1000 * 1000, backBufferLength: 60, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
+        const hls = new Hls({ ...HLS_BUF, maxBufferHole: 0.5, fragLoadPolicy: { default: { maxTimeToFirstByteMs: 15000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 4, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 6, retryDelayMs: 600, maxRetryDelayMs: 6000 } } }, enableWorker: true });
         player.hls = hls;
         v.__hlsInstance = hls;
         hls.loadSource(proxied(s.m3u8, s.referer));

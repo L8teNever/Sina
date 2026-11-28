@@ -15,6 +15,24 @@
   window.SINA_TV = detect();
   document.documentElement.classList.toggle('sina-tv', window.SINA_TV);
 
+  // Fernseher: Mauszeiger (Zeigefernbedienung) nach 3 s ohne Bewegung ausblenden, bei Tasten sofort
+  if (window.SINA_TV) {
+    const root = document.documentElement;
+    let cursorTimer = null, lastMove = 0;
+    const hide = () => root.classList.add('sina-nocursor');
+    const show = () => {
+      const now = Date.now();
+      if (now - lastMove < 200 && !root.classList.contains('sina-nocursor')) return;   // mousemove kommt sehr oft
+      lastMove = now;
+      root.classList.remove('sina-nocursor');
+      clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(hide, 3000);
+    };
+    ['mousemove', 'mousedown', 'wheel'].forEach((ev) => document.addEventListener(ev, show, { passive: true, capture: true }));
+    document.addEventListener('keydown', hide, { capture: true });
+    cursorTimer = setTimeout(hide, 3000);
+  }
+
   const UA = navigator.userAgent;
   const IPAD = /iPad/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
   const kind = () => (window.SINA_TV ? 'tv' : IPAD || (/Android/.test(UA) && !/Mobile/.test(UA)) || /Tablet/.test(UA) ? 'tablet' : /iPhone|iPod|Android.*Mobile|Mobile/.test(UA) ? 'phone' : 'computer');
