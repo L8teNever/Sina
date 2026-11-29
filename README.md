@@ -39,6 +39,9 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
   **YouTube** (`#/youtube`) oder **Filme** (`#/filme`). Darunter steht „Weiter schauen“ aus allen Bereichen.
 - Kino zeigt Filmlisten von kinogo.ec (Startseite, Neu, Filme, Top, Genres), eine Suche (russische Titel) und Filmseiten.
 - Die Suche oben im Kopf sucht immer im aktuellen Bereich: Anime (mit Vorschlägen), Kino (mit Vorschlägen), YouTube und Filme (mit Enter).
+- **Als App (PWA):** Über https (z. B. https://sina.l8tenever.com) lässt sich Sina installieren: Einstellungen → „Sina als App“
+  oder im Browser-Menü „App installieren“, auf dem iPhone Teilen → „Zum Home-Bildschirm“. Der Service Worker (`static/sw.js`)
+  speichert nur eine Hinweisseite für „Server nicht erreichbar“, Seiten, API und Videos laufen immer direkt über den Server.
 - kinogo.ec liegt hinter Cloudflare: Sina unterscheidet eine Cloudflare-Prüfung (403/503 mit `cf-mitigated` / Challenge → Browser-Fallback) von einem echten Ausfall (502/503/504/520–526 ohne Prüfung oder Verbindungsfehler). Ist Kinogo ausgefallen, wartet Sina nicht 25 s auf den Browser, sondern liefert sofort den zuletzt geladenen Stand aus `/data/kino-stale/` mit einem Hinweisbalken (oder meldet nach ~3 s klar, dass Kinogo gerade nicht erreichbar ist).
 - Abgespielt wird über den Player „nextembed“ (HLS mit mehreren Tonspuren). Sina wählt Englisch, wenn es das gibt,
   die Tonspur lässt sich unter dem Player wechseln. Serien von Kinogo werden noch nicht unterstützt.
@@ -119,6 +122,7 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
 4. **Player:** Der Android-16-Player aus der NINA-Erweiterung (`static/player.js`, `player.css`) läuft unverändert bis auf
    eine kleine Schnittstelle (`static/shim.js`). Er hat Gesten und Tasten, Geschwindigkeit, Qualität, Bild-in-Bild,
    Intro/Outro überspringen (AniSkip), Auto-Weiter und merkt sich die Position.
+   Gedrückt halten auf dem Video (Finger oder Maus) spielt doppelt so schnell, bis man loslässt.
    Unter Einstellungen → Wiedergabe lässt sich pro Profil einschalten, dass Intros aus der Datenbank automatisch
    übersprungen werden und beim Outro (oder am Ende) ohne Countdown die nächste Folge startet.
 5. **ani.pm:** Gibt es die Folge dort, erscheinen die Knöpfe „Eng-Dub“ und „Eng-Sub“. ani.pm blockt Server-Anfragen

@@ -181,6 +181,8 @@
     const ui = document.createElement('div');
     ui.className = 'a16-controls-root';
     ui.innerHTML = `
+      <!-- Gedrückt halten = doppelte Geschwindigkeit -->
+      <div class="a16-hold-badge" id="a16HoldBadge" aria-hidden="true"><b>2×</b><span>▶▶</span></div>
       <!-- Double-Click Skip Ripples -->
       <div class="a16-ripple-overlay left" id="rippleLeft">
         <div class="a16-ripple-content">
@@ -950,6 +952,52 @@
     const foreignRoot = FOREIGN && wrapper.classList.contains('a16-foreign-root');
     let lastPointerType = TOUCH ? 'touch' : 'mouse';
     wrapper.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType || lastPointerType; }, { capture: true, passive: true });
+
+    // Gedrückt halten auf dem Video (Finger oder Maus): solange doppelte Geschwindigkeit, loslassen = wie vorher.
+    // Steht vor den Klick-Handlern, damit das Loslassen danach nicht auch noch Play/Pause oder Tippen auslöst.
+    const holdBadge = ui.querySelector('#a16HoldBadge');
+    let holdTimer = null, holdActive = false, holdStart = null, holdSwallowClick = false;
+    const HOLD_MS = 450;
+    function holdBegin() {
+      holdTimer = null;
+      if (video.paused || video.ended) return;
+      holdActive = true;
+      holdSwallowClick = true;
+      const base = currentSpeed || 1;
+      video.playbackRate = base < 2 ? 2 : Math.min(4, base * 2);
+      if (holdBadge) { holdBadge.querySelector('b').textContent = (Math.round(video.playbackRate * 100) / 100) + '×'; holdBadge.classList.add('on'); }
+      if (navigator.vibrate && lastPointerType === 'touch') { try { navigator.vibrate(15); } catch (_) {} }
+    }
+    function holdEnd() {
+      clearTimeout(holdTimer); holdTimer = null; holdStart = null;
+      if (!holdActive) return;
+      holdActive = false;
+      video.playbackRate = currentSpeed || 1;
+      if (holdBadge) holdBadge.classList.remove('on');
+      setTimeout(() => { holdSwallowClick = false; }, 400);
+    }
+    wrapper.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest(UI_SEL))) return;
+      holdSwallowClick = false;
+      holdStart = { x: e.clientX, y: e.clientY };
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(holdBegin, HOLD_MS);
+    }, { capture: true, passive: true });
+    wrapper.addEventListener('pointermove', (e) => {
+      // wer wischt (Lautstärke, Zeitleiste …), will nicht schneller schauen
+      if (holdTimer && holdStart && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 18) { clearTimeout(holdTimer); holdTimer = null; }
+    }, { capture: true, passive: true });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => wrapper.addEventListener(t, holdEnd, { capture: true, passive: true }));
+    wrapper.addEventListener('pointerleave', holdEnd, { passive: true });
+    window.addEventListener('blur', holdEnd);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) holdEnd(); });
+    // langes Drücken öffnet sonst das Kontextmenü (Handy) und das Loslassen wäre ein Klick
+    wrapper.addEventListener('contextmenu', (e) => { if (holdActive || holdTimer || holdSwallowClick) e.preventDefault(); }, true);
+    wrapper.addEventListener('click', (e) => {
+      if (!holdSwallowClick) return;
+      holdSwallowClick = false;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    }, true);
     let tapTimer = null, lastTapAt = 0, lastTapZone = 0;
     function onTouchTap(e) {
       const r = wrapper.getBoundingClientRect();
@@ -1407,6 +1455,7 @@
 
     // If something else changed the speed (NINA's tab speed, the page) the chip shows what is really running
     function syncSpeedFromVideo() {
+      if (holdActive) return;   // gedrückt halten: die doppelte Geschwindigkeit ist gewollt
       const real = Math.round((video.playbackRate || 1) * 100) / 100;
       if (Math.abs(real - currentSpeed) < 0.01) return;
       if (hasSpeedPreference) {
@@ -1425,13 +1474,13 @@
 
     // Keep speed locked across stream changes / play events
     video.addEventListener('loadedmetadata', () => {
-      if (currentSpeed !== 1.0) video.playbackRate = currentSpeed;
+      if (currentSpeed !== 1.0 && !holdActive) video.playbackRate = currentSpeed;
     });
     video.addEventListener('play', () => {
-      if (currentSpeed !== 1.0) video.playbackRate = currentSpeed;
+      if (currentSpeed !== 1.0 && !holdActive) video.playbackRate = currentSpeed;
     });
     video.addEventListener('playing', () => {
-      if (currentSpeed !== 1.0) video.playbackRate = currentSpeed;
+      if (currentSpeed !== 1.0 && !holdActive) video.playbackRate = currentSpeed;
     });
 
     speedChip.addEventListener('click', (e) => {

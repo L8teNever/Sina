@@ -1383,3 +1383,17 @@ video::cue {
 .a16-pause-blur video.a16-managed-video { transition: filter .35s var(--ease) !important; }
 .a16-pause-blur.a16-paused video.a16-managed-video { filter: blur(48px) brightness(.45) saturate(.8) !important; transform: scale(1.15) !important; }
 .a16-pause-blur.a16-paused video.a16-managed-video::cue { opacity: 0 !important; }
+
+/* Gedrückt halten = doppelte Geschwindigkeit: kleines Schild oben in der Mitte */
+.a16-hold-badge {
+  position: absolute !important; top: 22px !important; left: 50% !important; z-index: 40 !important;
+  display: flex !important; align-items: center !important; gap: 8px !important;
+  padding: 8px 16px !important; border-radius: 999px !important;
+  background: rgba(0, 0, 0, .62) !important; color: #fff !important;
+  font: 600 15px/1 var(--font) !important; letter-spacing: .02em !important;
+  opacity: 0 !important; transform: translate(-50%, -8px) !important; pointer-events: none !important;
+  transition: opacity .18s ease, transform .18s ease !important;
+}
+.a16-hold-badge.on { opacity: 1 !important; transform: translate(-50%, 0) !important; }
+.a16-hold-badge span { font-size: 12px !important; opacity: .85 !important; }
+.a16-player-wrapper, .a16-player-wrapper video { -webkit-touch-callout: none !important; }

@@ -5,11 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
+<!-- als App installierbar (PWA). use-credentials: hinter Cloudflare Access braucht auch das Manifest das Login-Cookie -->
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sina">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261129a">
-<link rel="stylesheet" href="player.css?v=20261129a">
-<link rel="stylesheet" href="tv.css?v=20261129a">
-<link rel="stylesheet" href="mobile.css?v=20261129a">
+<link rel="stylesheet" href="skin.css?v=20261129c">
+<link rel="stylesheet" href="player.css?v=20261129c">
+<link rel="stylesheet" href="tv.css?v=20261129c">
+<link rel="stylesheet" href="mobile.css?v=20261129c">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +107,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261129a"></script>
-<script src="shim.js?v=20261129a"></script>
-<script src="player.js?v=20261129a"></script>
-<script src="tv.js?v=20261129a"></script>
+<script src="hls.min.js?v=20261129c"></script>
+<script src="shim.js?v=20261129c"></script>
+<script src="player.js?v=20261129c"></script>
+<script src="tv.js?v=20261129c"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -1393,6 +1401,36 @@ async function viewShow(slug, key) {
     </section></div>`;
 }
 
+// ---------- App (PWA): Service Worker und Installieren ----------
+let pwaPrompt = null;
+const pwaInstalled = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches || navigator.standalone === true;
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pwaPrompt = e; paintPwa(); });
+window.addEventListener('appinstalled', () => { pwaPrompt = null; paintPwa(); if (window.sinaToast) sinaToast('Sina ist jetzt als App installiert.'); });
+function paintPwa() {
+  const box = document.getElementById('pwaBox');
+  if (!box) return;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let html;
+  if (pwaInstalled()) html = `<p>Du nutzt Sina gerade als installierte App.</p>`;
+  else if (!window.isSecureContext) html = `<p>Installieren geht nur über die sichere Adresse (https), z. B. <b>https://sina.l8tenever.com</b>. Über die lokale Adresse (http://…:8180) erlaubt der Browser das nicht.</p>`;
+  else if (pwaPrompt) html = `<p>Installier Sina als eigene App: eigenes Symbol auf dem Startbildschirm bzw. im Startmenü, ohne Adressleiste.</p><div class="sina-row"><button class="ns-btn" id="pwaInstall">${I.check}App installieren</button></div>`;
+  else if (ios) html = `<p>Auf iPhone/iPad: in Safari unten auf <b>Teilen</b> tippen und dann <b>„Zum Home-Bildschirm“</b>.</p>`;
+  else html = `<p>Im Browser-Menü (⋮) auf <b>„App installieren“</b> bzw. <b>„Zum Startbildschirm hinzufügen“</b> tippen. Ist Sina schon installiert, steht der Punkt dort nicht.</p>`;
+  box.innerHTML = html;
+  const b = document.getElementById('pwaInstall');
+  if (b) b.addEventListener('click', async () => {
+    const ev = pwaPrompt;
+    if (!ev) return;
+    pwaPrompt = null;
+    ev.prompt();
+    try { await ev.userChoice; } catch {}
+    paintPwa();
+  });
+}
+
 // Einstellungen: VPN-Datei hochladen
 async function viewSettings() {
   const my = ++viewSeq;
@@ -1430,6 +1468,10 @@ async function viewSettings() {
       <div class="sina-row"><button class="ns-btn" id="tmdbSave">${I.check}Speichern</button><button class="ns-tonal" id="tmdbDel">Entfernen</button></div>
       <div id="tmdbMsg"></div>
     </section>
+    <section class="sina-card">
+      <h2>Sina als App</h2>
+      <div id="pwaBox"></div>
+    </section>
     ${typeof sinaDeviceCard === 'function' ? sinaDeviceCard() : ''}
     <section class="sina-card">
       <h2>Status</h2>
@@ -1437,6 +1479,7 @@ async function viewSettings() {
       <div id="vpnIps"></div>
     </section>`;
   paintBrowser();
+  paintPwa();
   // Wiedergabe-Schalter: liegen als nina_…-Schlüssel im Profil (der Player liest sie direkt)
   main.querySelectorAll('input[data-pref]').forEach((cb) => {
     const k = cb.dataset.pref, def = cb.dataset.default === '1';
