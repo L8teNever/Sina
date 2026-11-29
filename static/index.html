@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#101414">
 <meta name="referrer" content="no-referrer">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261128a">
-<link rel="stylesheet" href="player.css?v=20261128a">
-<link rel="stylesheet" href="tv.css?v=20261128a">
-<link rel="stylesheet" href="mobile.css?v=20261128a">
+<link rel="stylesheet" href="skin.css?v=20261129a">
+<link rel="stylesheet" href="player.css?v=20261129a">
+<link rel="stylesheet" href="tv.css?v=20261129a">
+<link rel="stylesheet" href="mobile.css?v=20261129a">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -99,10 +99,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261128a"></script>
-<script src="shim.js?v=20261128a"></script>
-<script src="player.js?v=20261128a"></script>
-<script src="tv.js?v=20261128a"></script>
+<script src="hls.min.js?v=20261129a"></script>
+<script src="shim.js?v=20261129a"></script>
+<script src="player.js?v=20261129a"></script>
+<script src="tv.js?v=20261129a"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -231,15 +231,36 @@ async function loadConfig() {
   paintBrowser();
 }
 
-// Suche mit Vorschlägen
+// Suche mit Vorschlägen. Sie sucht immer im Bereich, in dem man gerade ist (Anime, Kino, YouTube, Filme).
 (function setupSearch() {
   $('#searchIcon').innerHTML = I.search + '<input type="search" placeholder="Anime suchen …" autocomplete="off" spellcheck="false">';
   const input = $('.ns-search input'), box = $('.ns-suggest');
   let timer = null, seq = 0, sel = -1;
+  // Bereich aus der aktuellen Seite. suggest: Vorschläge beim Tippen (YouTube/Filme nur mit Enter, die Suche dort ist teuer)
+  const SECTIONS = {
+    anime: { ph: 'Anime suchen …', page: (q) => '#/search/' + encodeURIComponent(q), suggest: true, wait: 250 },
+    kino: { ph: 'Film im Kino suchen (russischer Titel) …', page: (q) => KH.search(q), suggest: true, wait: 450 },
+    yt: { ph: 'YouTube durchsuchen …', page: (q) => YH.search(q), suggest: false },
+    filme: { ph: 'Film oder Serie suchen (wo läuft was) …', page: (q) => FH.search(q), suggest: false },
+  };
+  const sectionOf = (name) => (['kino', 'kfilm'].includes(name) ? 'kino' : ['yt', 'yvideo', 'ychannel', 'yabos'].includes(name) ? 'yt' : ['filme', 'ftitle', 'flist'].includes(name) ? 'filme' : 'anime');
+  let sec = 'anime';
+  const S = () => SECTIONS[sec];
+  window.__searchSetSection = (routeName, q) => {
+    const next = sectionOf(routeName);
+    if (next !== sec) { sec = next; clearTimeout(timer); seq++; box.classList.remove('on'); box.innerHTML = ''; }
+    input.placeholder = S().ph;
+    input.value = q || '';
+  };
   const paint = (list, q) => {
     if (!list.length) { box.innerHTML = `<div class="ns-sug"><small>Keine Treffer für „${esc(q)}“</small></div>`; box.classList.add('on'); return; }
-    box.innerHTML = list.slice(0, 7).map((r, i) => `<a class="ns-sug" href="${H.show(r.slug)}" data-i="${i}"><span class="c" data-cover="${esc(r.slug)}"></span><span><b>${esc(r.title)}</b><small>${esc(r.description)}</small></span></a>`).join('') +
-      `<a class="ns-sug-all" href="#/search/${encodeURIComponent(q)}">Alle ${list.length} Treffer anzeigen</a>`;
+    const all = `<a class="ns-sug-all" href="${S().page(q)}">Alle ${list.length} Treffer anzeigen</a>`;
+    if (sec === 'kino') {
+      box.innerHTML = list.slice(0, 7).map((c, i) => `<a class="ns-sug" href="${KH.film(c.id)}" data-i="${i}"><span class="c">${c.img ? `<img src="${esc(kimg(c.img))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</span><span><b>${esc(c.title)}</b><small>${esc([c.year, c.country].filter(Boolean).join(' · '))}</small></span></a>`).join('') + all;
+      box.classList.add('on');
+      return;
+    }
+    box.innerHTML = list.slice(0, 7).map((r, i) => `<a class="ns-sug" href="${H.show(r.slug)}" data-i="${i}"><span class="c" data-cover="${esc(r.slug)}"></span><span><b>${esc(r.title)}</b><small>${esc(r.description)}</small></span></a>`).join('') + all;
     box.classList.add('on');
     fillCovers(box);
   };
@@ -247,8 +268,15 @@ async function loadConfig() {
     clearTimeout(timer);
     const q = input.value.trim();
     sel = -1;
-    if (q.length < 2) { box.classList.remove('on'); return; }
-    timer = setTimeout(async () => { const my = ++seq; try { const l = await api('search', { q }); if (my === seq) paint(l, q); } catch {} }, 250);
+    if (q.length < 2 || !S().suggest) { box.classList.remove('on'); return; }
+    const mySec = sec;
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      try {
+        const l = mySec === 'kino' ? ((await api('kino/search', { q })).cards || []) : await api('search', { q });
+        if (my === seq && mySec === sec) paint(l, q);
+      } catch {}
+    }, S().wait);
   });
   input.addEventListener('keydown', (e) => {
     e.stopPropagation();
@@ -262,7 +290,7 @@ async function loadConfig() {
       const q = input.value.trim();
       box.classList.remove('on');
       if (sel >= 0 && items[sel]) location.hash = items[sel].getAttribute('href');
-      else if (q) location.hash = '#/search/' + encodeURIComponent(q);
+      else if (q) location.hash = S().page(q);
     } else if (e.key === 'Escape') { box.classList.remove('on'); input.blur(); }
   });
   for (const t of ['keyup', 'keypress']) input.addEventListener(t, (e) => e.stopPropagation());
@@ -2003,7 +2031,7 @@ function route() {
   const r = parseRoute();
   document.getElementById('nina-skin').dataset.route = r.name;
   paintNav(r);
-  if (r.name !== 'search') window.__searchInput.value = '';
+  window.__searchSetSection(r.name, r.name === 'search' || r.name === 'kino' || r.name === 'yt' || r.name === 'filme' ? r.q || '' : '');
   scrollTo(0, 0);
   if (r.name === 'home') return viewStart();
   if (r.name === 'anime') return viewHome();
