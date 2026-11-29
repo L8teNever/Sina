@@ -131,3 +131,22 @@ html.sina-tv #nina-skin .sina-modal { background: rgba(0, 0, 0, .85); }
 
 /* Mauszeiger (Zeigefernbedienung) nach kurzer Zeit ohne Bewegung ausblenden – überall, auch über Knöpfen */
 html.sina-tv.sina-nocursor, html.sina-tv.sina-nocursor * { cursor: none !important; }
+
+/* Übergabe: „Weiter schauen vom Tablet …“ */
+#nina-skin .sina-handoff { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 95; width: min(560px, calc(100vw - 24px)); display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 18px; border-radius: var(--r-xl, 24px); background: var(--surface-c-high); border: 1px solid var(--outline-variant); box-shadow: 0 18px 44px rgba(0, 0, 0, .55); animation: sinaHandoffIn .35s var(--spring-soft, ease) both; }
+@keyframes sinaHandoffIn { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#nina-skin .sho-ico svg { width: 30px; height: 30px; fill: var(--primary); display: block; }
+#nina-skin .sho-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
+#nina-skin .sho-txt b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#nina-skin .sho-txt small { font-size: 12px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#nina-skin .sho-bar { display: block; height: 4px; margin-top: 6px; border-radius: 4px; background: var(--surface-c-highest); overflow: hidden; }
+#nina-skin .sho-bar i { display: block; height: 100%; background: var(--primary); border-radius: 4px; }
+#nina-skin .sho-acts { display: flex; align-items: center; gap: 6px; flex: none; }
+#nina-skin .sho-acts .ns-btn svg { width: 18px; height: 18px; fill: currentColor; }
+#nina-skin .sho-x { width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--on-surface-variant); cursor: pointer; }
+#nina-skin .sho-x svg { width: 20px; height: 20px; fill: currentColor; }
+@media (max-width: 600px) {
+  #nina-skin .sina-handoff { bottom: calc(92px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  #nina-skin .sho-acts { width: 100%; justify-content: flex-end; }
+}
+html.sina-tv #nina-skin .sina-handoff { bottom: 40px; width: min(720px, calc(100vw - 80px)); }

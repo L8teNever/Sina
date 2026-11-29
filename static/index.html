@@ -14,10 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="Sina">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261129c">
-<link rel="stylesheet" href="player.css?v=20261129c">
-<link rel="stylesheet" href="tv.css?v=20261129c">
-<link rel="stylesheet" href="mobile.css?v=20261129c">
+<link rel="stylesheet" href="skin.css?v=20261129e">
+<link rel="stylesheet" href="player.css?v=20261129e">
+<link rel="stylesheet" href="tv.css?v=20261129e">
+<link rel="stylesheet" href="mobile.css?v=20261129e">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -107,10 +107,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261129c"></script>
-<script src="shim.js?v=20261129c"></script>
-<script src="player.js?v=20261129c"></script>
-<script src="tv.js?v=20261129c"></script>
+<script src="hls.min.js?v=20261129e"></script>
+<script src="shim.js?v=20261129e"></script>
+<script src="player.js?v=20261129e"></script>
+<script src="tv.js?v=20261129e"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -2022,6 +2022,14 @@ function showProfiles() {
 }
 $('#profileBtn').addEventListener('click', () => { teardown(); showProfiles(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P && !picking && !$('#profiles').hidden) { hideProfiles(); route(); } });
+
+// Vollbild über die ganze Seite (siehe player.js): verlässt man die Folge (Zurück, andere Seite), Vollbild beenden
+window.addEventListener('hashchange', () => setTimeout(() => {
+  if (!document.documentElement.classList.contains('sina-player-fs') || document.querySelector('#main .ns-player')) return;
+  document.documentElement.classList.remove('sina-player-fs');
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+}, 80));
 
 // ---------- Routing ----------
 function parseRoute() {

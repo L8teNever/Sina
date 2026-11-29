@@ -792,6 +792,93 @@
     if (e.target.closest('#castEp')) { e.preventDefault(); onCastEp(); }
   });
 
+  // ---------- Übergabe: „Hier weiter schauen“, was zuletzt auf einem anderen Gerät lief ----------
+  // Beim Öffnen (oder Zurückkehren in die App) fragt Sina den Server, was mit diesem Profil zuletzt auf einem
+  // ANDEREN Gerät lief. Tippt man auf „Hier weiter“, öffnet sich die Folge an der Stelle und das andere Gerät pausiert.
+  const handoffKey = (r) => r.id + '|' + r.hash;
+  let handoffBusy = false;
+  function localPlaying() {
+    const v = document.querySelector('.ns-player video');
+    return !!(v && !v.paused && !v.ended);
+  }
+  async function checkHandoff() {
+    if (handoffBusy || document.hidden || typeof P === 'undefined' || !P) return;
+    if (localPlaying()) return;
+    handoffBusy = true;
+    try {
+      const r = await fetch('/api/devices/resume?' + new URLSearchParams({ profile: P, me: deviceId }));
+      const res = r.ok ? await r.json() : null;
+      if (!res || !res.hash || !isEpHash(res.hash)) return hideHandoff();
+      if (location.hash === res.hash) {
+        // dieselbe Folge ist hier schon offen: nur vorschlagen, wenn das andere Gerät deutlich weiter ist
+        const v = document.querySelector('.ns-player video');
+        if (!v || Math.abs((v.currentTime || 0) - res.pos) < 30) return hideHandoff();
+      }
+      // „Nicht jetzt“ gilt nur, solange das andere Gerät nicht weitergeschaut hat
+      const no = (lget('handoffNo', []) || []).find((x) => x && x.k === handoffKey(res));
+      if (no && Math.abs(res.pos - no.pos) < 60) return hideHandoff();
+      if (localPlaying()) return;
+      showHandoff(res);
+    } catch {} finally { handoffBusy = false; }
+  }
+  function hideHandoff() { const el = document.getElementById('sinaHandoff'); if (el) el.remove(); }
+  function dismissHandoff(res) {
+    const list = (lget('handoffNo', []) || []).filter((x) => x && typeof x === 'object' && x.k !== handoffKey(res)).slice(-20);
+    list.push({ k: handoffKey(res), pos: res.pos || 0 });
+    lset('handoffNo', list);
+    hideHandoff();
+  }
+  function showHandoff(res) {
+    const root = document.getElementById('nina-skin');
+    if (!root) return;
+    hideHandoff();
+    const kname = { tv: 'Fernseher', phone: 'Handy', tablet: 'Tablet', computer: 'Computer' }[res.kind] || 'anderen Gerät';
+    const where = res.live ? (res.paused ? `pausiert auf ${res.name}` : `läuft gerade auf ${res.name}`) : `zuletzt auf ${res.name}`;
+    const el = document.createElement('div');
+    el.id = 'sinaHandoff';
+    el.className = 'sina-handoff';
+    el.setAttribute('role', 'dialog');
+    el.innerHTML = `
+      <span class="sho-ico">${icon(res.kind)}</span>
+      <div class="sho-txt">
+        <small>Weiter schauen vom ${escH(kname)}</small>
+        <b>${escH(res.title || 'Folge')}</b>
+        <small>${escH(fmtT(res.pos))}${res.dur ? ' / ' + escH(fmtT(res.dur)) : ''} · ${escH(where)}</small>
+        ${res.dur ? `<span class="sho-bar"><i style="width:${Math.min(100, Math.max(0, (res.pos / res.dur) * 100)).toFixed(1)}%"></i></span>` : ''}
+      </div>
+      <div class="sho-acts">
+        <button type="button" class="ns-btn" data-sho="go">${SVG.play}Hier weiter</button>
+        <button type="button" class="sho-x" data-sho="no" aria-label="Nicht jetzt" title="Nicht jetzt">${SVG.close}</button>
+      </div>`;
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-sho]');
+      if (!b) return;
+      e.stopPropagation();
+      if (b.dataset.sho === 'no') { dismissHandoff(res); return; }
+      // frischen Stand holen (die Folge lief evtl. weiter), dann das andere Gerät anhalten
+      let cur = res;
+      try {
+        const r = await fetch('/api/devices/resume?' + new URLSearchParams({ profile: P, me: deviceId }));
+        const j = r.ok ? await r.json() : null;
+        if (j && j.hash === res.hash) cur = j;
+      } catch {}
+      if (cur.live) sendControl(cur.id, 'pause');
+      hideHandoff();   // nichts merken: sobald es hier läuft, ist dieses Gerät das „zuletzt“ und der Vorschlag entfällt
+      const path = decodeURIComponent(cur.hash.replace(/^#/, '').split('?')[0]).replace(/\/+$/, '');
+      try { localStorage.setItem('nina_ep_pos_' + path, JSON.stringify({ pos: Math.max(0, cur.pos - 3), dur: cur.dur || 0, at: Date.now() })); } catch {}
+      try { sessionStorage.setItem('nina_autoplay_next', '1'); } catch {}
+      toast(cur.live ? `Läuft jetzt hier, ${cur.name} ist pausiert.` : 'Weiter ab ' + fmtT(cur.pos));
+      if (location.hash === cur.hash) { if (typeof route === 'function') route(); } else location.hash = cur.hash;
+    });
+    root.appendChild(el);
+    if (window.SINA_TV) { const go = el.querySelector('[data-sho="go"]'); if (go) setTimeout(() => go.focus(), 50); }
+  }
+  // Sobald hier etwas läuft oder man selbst eine Folge öffnet, ist der Vorschlag überflüssig
+  document.addEventListener('play', (e) => { if (e.target && e.target.tagName === 'VIDEO') hideHandoff(); }, true);
+  window.addEventListener('hashchange', () => { const el = document.getElementById('sinaHandoff'); if (el && isEpHash(location.hash)) hideHandoff(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkHandoff, 600); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) setTimeout(checkHandoff, 600); });
+
   // ---------- Von der App aufgerufen ----------
   window.sinaOnProfile = function () {
     if (pollCtl) { pollCtl.abort(); pollCtl = null; }
@@ -801,6 +888,8 @@
     pollLoop(P, pollCtl);
     setTimeout(refreshOthers, 400);
     setTimeout(() => pushDeviceStateNow(false), 300);
+    hideHandoff();
+    setTimeout(checkHandoff, 1200);
   };
   window.sinaEpisodeRendered = function () { updateCastUI(); refreshOthers(); scheduleDeviceState(false); };
   setInterval(refreshOthers, 8000);

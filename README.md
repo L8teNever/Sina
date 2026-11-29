@@ -99,6 +99,10 @@ Panda, Pinguin, Eule, Roboter, Astronaut, Geist, Alien, Frosch) oder den Anfangs
   Sprachausgleich, Vollbild sowie „Auf diesem Gerät weiter schauen“ zum Zurückholen.
 - Nach dem Senden spielt das Handy selbst nicht mehr: Der Player zeigt „Läuft auf …“ mit den Knöpfen „Fernbedienung“
   und „Hier abspielen“ (holt die Folge an der aktuellen Stelle zurück).
+- **Hier weiter schauen (Übergabe):** Öffnet man Sina (oder kehrt in die App zurück), fragt es den Server, was mit
+  demselben Profil zuletzt auf einem anderen Gerät lief (bis 12 h zurück, fast fertige Folgen zählen nicht). Unten erscheint
+  „Weiter schauen vom Tablet …“ mit „Hier weiter“: Die Folge öffnet sich an der Stelle, läuft sie drüben noch, pausiert
+  das andere Gerät. Der letzte Stand liegt nur im Arbeitsspeicher, nach einem Neustart von Sina ist er weg.
 - Die Verbindung läuft über den Sina-Server (Long-Poll, nichts wird gespeichert). Beide Geräte müssen dieselbe
   Sina-Adresse öffnen.
 
@@ -123,6 +127,8 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
    eine kleine Schnittstelle (`static/shim.js`). Er hat Gesten und Tasten, Geschwindigkeit, Qualität, Bild-in-Bild,
    Intro/Outro überspringen (AniSkip), Auto-Weiter und merkt sich die Position.
    Gedrückt halten auf dem Video (Finger oder Maus) spielt doppelt so schnell, bis man loslässt.
+   Vollbild schaltet die ganze Seite in den Vollbildmodus (`html.sina-player-fs`), deshalb bleibt es beim Wechsel zur
+   nächsten Folge an (außer am iPhone, dort nutzt Safari seinen eigenen Video-Vollbildmodus).
    Unter Einstellungen → Wiedergabe lässt sich pro Profil einschalten, dass Intros aus der Datenbank automatisch
    übersprungen werden und beim Outro (oder am Ende) ohne Countdown die nächste Folge startet.
 5. **ani.pm:** Gibt es die Folge dort, erscheinen die Knöpfe „Eng-Dub“ und „Eng-Sub“. ani.pm blockt Server-Anfragen

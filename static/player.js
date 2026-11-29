@@ -1312,12 +1312,32 @@
       return !!(document.fullscreenElement || document.webkitFullscreenElement);
     }
 
+    // Sina: nicht den Player selbst, sondern die ganze Seite in den Vollbildmodus schalten und den Player per CSS
+    // über den Bildschirm legen (html.sina-player-fs). Beim Folgenwechsel baut Sina den Player neu; so bleibt das
+    // Vollbild trotzdem an und die nächste Folge läuft direkt weiter.
+    const SINA_PAGE_FS = !!(document.getElementById('nina-skin') && wrapper && wrapper.closest && wrapper.closest('.ns-player'));
+    const docEl = document.documentElement;
+    function requestFs() {
+      if (SINA_PAGE_FS && (docEl.requestFullscreen || docEl.webkitRequestFullscreen)) {
+        docEl.classList.add('sina-player-fs');
+        const undo = () => { if (!isCurrentFullscreen()) docEl.classList.remove('sina-player-fs'); };
+        try {
+          const req = docEl.requestFullscreen ? docEl.requestFullscreen({ navigationUI: 'hide' }) : docEl.webkitRequestFullscreen();
+          if (req && typeof req.then === 'function') req.catch(undo);
+          return req;
+        } catch (_) { undo(); return null; }
+      }
+      const target = wrapper || video;
+      if (target.requestFullscreen) return target.requestFullscreen({ navigationUI: 'hide' });
+      if (target.webkitRequestFullscreen) return target.webkitRequestFullscreen();
+      if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone: only the video itself
+      return null;
+    }
+
     function toggleFullscreen() {
       if (!isCurrentFullscreen()) {
-        const target = wrapper || video;
-        if (target.requestFullscreen) target.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-        else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
-        else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone: only the video itself
+        const req = requestFs();
+        if (req && typeof req.catch === 'function') req.catch(() => {});
       } else {
         if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
         else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
@@ -1350,6 +1370,7 @@
 
     function handleFsChange() {
       const fs = isCurrentFullscreen();
+      if (!fs) docEl.classList.remove('sina-player-fs');
       btnFullscreen.innerHTML = fs ? ICONS.fullscreenExit : ICONS.fullscreen;
       wrapper.classList.toggle('a16-is-fullscreen', fs);
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
@@ -1363,6 +1384,8 @@
 
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
+    // neuer Player (nächste Folge) während die Seite schon im Vollbild ist: gleich als Vollbild darstellen
+    if (isCurrentFullscreen()) handleFsChange();
 
     function triggerAutoFullscreen() {
       try {
@@ -1374,10 +1397,9 @@
           try { sessionStorage.removeItem('nina_fullscreen_next'); } catch (_) {}
           return true;
         }
-        const target = wrapper || video;
-        if (!target) return false;
-
-        const req = target.requestFullscreen ? target.requestFullscreen() : (target.webkitRequestFullscreen ? target.webkitRequestFullscreen() : null);
+        if (!wrapper && !video) return false;
+        let req = null;
+        try { req = requestFs(); } catch (_) {}
         if (req && typeof req.then === 'function') {
           req.then(() => {
             try { sessionStorage.removeItem('nina_fullscreen_next'); } catch (_) {}

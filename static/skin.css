@@ -1177,3 +1177,15 @@ html.nina-skin-on::-webkit-scrollbar-button, #nina-skin ::-webkit-scrollbar-butt
 #nina-skin .sina-fitem .pv { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #nina-skin .sina-fitem .pv img { width: 28px; height: 28px; border-radius: 7px; }
 @media (max-width: 760px) { #nina-skin .sina-ftitle { grid-template-columns: 1fr; } #nina-skin .sina-fposter { max-width: 200px; } }
+
+/* Vollbild über die ganze Seite (html.sina-player-fs): Der Player liegt fest über dem Bildschirm. So bleibt das
+   Vollbild an, wenn Sina beim Folgenwechsel den Player neu baut. */
+html.sina-player-fs, html.sina-player-fs body { overflow: hidden !important; background: #000 !important; }
+html.sina-player-fs #nina-skin { zoom: 1 !important; }
+html.sina-player-fs #nina-skin .ns-main { animation: none !important; transform: none !important; filter: none !important; contain: none !important; }
+html.sina-player-fs #nina-skin .ns-player {
+  position: fixed !important; inset: 0 !important; top: 0 !important; z-index: 2147483000 !important;
+  width: 100vw !important; height: 100vh !important; height: 100dvh !important; max-width: none !important;
+  aspect-ratio: auto !important; border-radius: 0 !important; box-shadow: none !important; margin: 0 !important;
+}
+html.sina-player-fs #nina-skin :is(.ns-top, .ns-bnav, .sina-mini-remote, .sina-handoff) { visibility: hidden !important; }

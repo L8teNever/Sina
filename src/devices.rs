@@ -36,6 +36,36 @@ struct Device {
 pub struct Devices {
     map: Mutex<HashMap<String, Device>>,
     notify: Notify,
+    /// Zuletzt gespielte Folge je Profil (auch wenn das Gerät schon zu ist): für „Weiter schauen vom Tablet“
+    last: Mutex<HashMap<String, Value>>,
+}
+
+/// So lange schlägt Sina „hier weiter schauen“ vor, nachdem auf einem anderen Gerät zuletzt etwas lief.
+const RESUME_MAX_AGE_MS: u64 = 12 * 3600 * 1000;
+
+/// Merkt sich den Stand für die Übergabe an andere Geräte. Fast fertige Folgen (Abspann) zählen nicht.
+fn resume_entry(id: &str, name: &str, kind: &str, state: &Value) -> Option<Value> {
+    let pos = state["pos"].as_f64().unwrap_or(0.0);
+    let dur = state["dur"].as_f64().unwrap_or(0.0);
+    if pos < 10.0 {
+        return None;
+    }
+    Some(json!({
+        "id": id,
+        "name": name,
+        "kind": kind,
+        "hash": state["hash"],
+        "title": state["title"],
+        "epLabel": state["epLabel"],
+        "pos": pos,
+        "dur": dur,
+        "done": dur > 0.0 && pos > dur - 90.0 && pos / dur > 0.9,
+        "at": state["at"],
+    }))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 fn valid_id(s: &str) -> bool {
@@ -272,7 +302,7 @@ pub async fn update_state(State(st): State<Arc<AppState>>, Query(q): Query<PollQ
     let kind = kind_of(q.kind.as_deref());
     {
         let mut map = st.devices.map.lock().unwrap_or_else(|e| e.into_inner());
-        let d = map.entry(q.id).or_insert_with(|| Device {
+        let d = map.entry(q.id.clone()).or_insert_with(|| Device {
             name: name.clone(),
             kind,
             profile: q.profile.clone(),
@@ -286,11 +316,54 @@ pub async fn update_state(State(st): State<Arc<AppState>>, Query(q): Query<PollQ
         if q.kind.is_some() {
             d.kind = kind;
         }
-        d.profile = q.profile;
+        d.profile = q.profile.clone();
         d.seen = Instant::now();
+        let entry = state.as_ref().and_then(|s| resume_entry(&q.id, &d.name, d.kind, s));
         d.state = state;
+        drop(map);
+        if let Some(e) = entry {
+            st.devices.last.lock().unwrap_or_else(|e| e.into_inner()).insert(q.profile, e);
+        }
     }
     Ok(Json(json!({"ok": true})))
+}
+
+/// Vorschlag beim Öffnen: Was lief zuletzt auf einem ANDEREN Gerät mit diesem Profil?
+/// `live`: das Gerät ist noch offen und spielt genau das gerade (dann mit aktueller Position).
+pub async fn resume(State(st): State<Arc<AppState>>, Query(q): Query<ListQ>) -> Json<Value> {
+    let Some(mut last) = st.devices.last.lock().unwrap_or_else(|e| e.into_inner()).get(&q.profile).cloned() else {
+        return Json(Value::Null);
+    };
+    let id = last["id"].as_str().unwrap_or("").to_string();
+    if Some(id.as_str()) == q.me.as_deref() || last["done"].as_bool() == Some(true) {
+        return Json(Value::Null);
+    }
+    let at = last["at"].as_u64().unwrap_or(0);
+    if now_ms().saturating_sub(at) > RESUME_MAX_AGE_MS {
+        return Json(Value::Null);
+    }
+    let map = st.devices.map.lock().unwrap_or_else(|e| e.into_inner());
+    let live = map.get(&id).filter(|d| d.profile == q.profile && d.seen.elapsed() < ONLINE).and_then(|d| d.state.as_ref());
+    let is_live = match live {
+        Some(s) if s["hash"] == last["hash"] => {
+            // spielt noch: Position bis jetzt hochrechnen (der Stand kommt nur alle paar Sekunden)
+            let paused = s["paused"].as_bool().unwrap_or(true);
+            let mut pos = s["pos"].as_f64().unwrap_or(0.0);
+            if !paused {
+                let dt = now_ms().saturating_sub(s["at"].as_u64().unwrap_or(0)) as f64 / 1000.0;
+                pos += dt.min(60.0) * s["speed"].as_f64().unwrap_or(1.0);
+            }
+            if let Some(d) = s["dur"].as_f64().filter(|d| *d > 0.0) {
+                pos = pos.min(d);
+            }
+            last["pos"] = json!(pos);
+            last["paused"] = json!(paused);
+            true
+        }
+        _ => false,
+    };
+    last["live"] = json!(is_live);
+    Json(last)
 }
 
 #[derive(Deserialize)]
@@ -324,6 +397,16 @@ pub async fn send(State(st): State<Arc<AppState>>, Query(q): Query<SendQ>, body:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resume_entry_skips_start_and_marks_end() {
+        let s = |pos: f64, dur: f64| json!({"hash": "#/anime/stream/x/staffel-1/episode-1", "title": "X", "epLabel": "", "pos": pos, "dur": dur, "at": 1});
+        assert!(resume_entry("a", "Tablet", "tablet", &s(3.0, 1400.0)).is_none());
+        let e = resume_entry("a", "Tablet", "tablet", &s(600.0, 1400.0)).unwrap();
+        assert_eq!(e["done"], false);
+        assert_eq!(e["name"], "Tablet");
+        assert_eq!(resume_entry("a", "Tablet", "tablet", &s(1380.0, 1400.0)).unwrap()["done"], true);
+    }
 
     #[test]
     fn accepts_open_command() {
