@@ -227,15 +227,28 @@ async fn gate_run(b: &Browser, tab: &mut Tab, page_url: &str, link_id: &str, wai
     let _ = tab.call("Page.bringToFront", json!({})).await;
     let origin = url::Url::parse(page_url).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
     let deadline = Instant::now() + wait;
-    // Seite fertig laden
+    // Seite fertig laden (ein neuer Tab ist erst kurz „about:blank“, das zählt nicht)
+    let ready = format!(
+        "JSON.stringify({{ok:location.href.startsWith({o})&&document.readyState==='complete'&&!!document.querySelector('.hb-host-item'),t:document.title}})",
+        o = serde_json::to_string(&origin).unwrap_or_else(|_| "\"\"".into())
+    );
+    let load_until = Instant::now() + Duration::from_secs(45);
+    let mut challenge = false;
     loop {
-        if let Ok(v) = tab.eval("document.readyState", false).await {
-            if v.as_str() == Some("complete") {
-                break;
+        if let Ok(v) = tab.eval(&ready, false).await {
+            if let Ok(p) = serde_json::from_str::<Value>(v.as_str().unwrap_or("")) {
+                if p["ok"].as_bool() == Some(true) {
+                    break;
+                }
+                challenge = is_challenge(p["t"].as_str().unwrap_or(""));
             }
         }
-        if Instant::now() > deadline {
-            return Err(BrowserError::Failed("Die AniWorld-Seite hat nicht geladen.".into()));
+        if Instant::now() > load_until {
+            return Err(if challenge {
+                BrowserError::NeedsHuman("AniWorld zeigt eine Schutzseite. Öffne den Browser und löse sie dort.".into())
+            } else {
+                BrowserError::Failed("Die AniWorld-Folgenseite hat nicht (richtig) geladen.".into())
+            });
         }
         sleep(Duration::from_millis(400)).await;
     }
