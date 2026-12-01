@@ -457,7 +457,7 @@ struct Job {
 }
 static JOBS: LazyLock<std::sync::Mutex<std::collections::HashMap<String, Job>>> = LazyLock::new(Default::default);
 /// So lange darf man sich mit der Prüfung im Container-Browser Zeit lassen.
-const GATE_WAIT: Duration = Duration::from_secs(180);
+const GATE_WAIT: Duration = Duration::from_secs(600);
 const T_LINK: Duration = Duration::from_secs(12 * 3600);
 
 pub const GATE_MSG: &str = "AniWorld will vor dem Video eine Prüfung (Cloudflare). Öffne „Browser öffnen“, löse die Prüfung im AniWorld-Tab und tippe dort auf „Weiter“. Sina startet das Video danach von selbst.";

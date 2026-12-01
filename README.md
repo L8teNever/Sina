@@ -122,7 +122,7 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
    Seit dem Umbau von AniWorld (Dezember 2026) heißen die Seiten `/anime/<serie>/staffel-N/episode-M` (Filme sind
    `staffel-0`), die Suche ist `/api/search/suggest` und der Kalender `/api/calendar` (JSON).
 2. **Stream:** AniWorld zeigt vor jedem Video eine Cloudflare-Prüfung („Video wird vorbereitet“, über das VPN dazu ALTCHA).
-   Sina öffnet die Folgenseite im Chromium, wählt den Hoster (zuerst VOE) und wartet bis zu 3 Minuten. Die Prüfung löst
+   Sina öffnet die Folgenseite im Chromium, wählt den Hoster (zuerst VOE) und wartet bis zu 10 Minuten. Die Prüfung löst
    Sina **nicht** selbst: Besteht Cloudflare sie nicht von allein, zeigt der Player „Prüfung bei AniWorld“ mit „Browser öffnen“.
    Dort löst du sie im AniWorld-Tab, Sina tippt danach auf „Weiter“, liest die Hoster-Seite aus (`src/voe.rs`) und startet das Video.
 3. **Abspielen:** HLS (hls.js) läuft über `/api/hls`. Der Hoster bindet die Stream-Adresse an die IP, die die Seite

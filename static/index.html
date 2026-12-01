@@ -14,10 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="Sina">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261201b">
-<link rel="stylesheet" href="player.css?v=20261201b">
-<link rel="stylesheet" href="tv.css?v=20261201b">
-<link rel="stylesheet" href="mobile.css?v=20261201b">
+<link rel="stylesheet" href="skin.css?v=20261201c">
+<link rel="stylesheet" href="player.css?v=20261201c">
+<link rel="stylesheet" href="tv.css?v=20261201c">
+<link rel="stylesheet" href="mobile.css?v=20261201c">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -107,10 +107,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261201b"></script>
-<script src="shim.js?v=20261201b"></script>
-<script src="player.js?v=20261201b"></script>
-<script src="tv.js?v=20261201b"></script>
+<script src="hls.min.js?v=20261201c"></script>
+<script src="shim.js?v=20261201c"></script>
+<script src="player.js?v=20261201c"></script>
+<script src="tv.js?v=20261201c"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -1746,10 +1746,11 @@ async function viewEpisode(slug, key, num) {
     });
   }
   // AniWorld will vor dem Video eine Cloudflare-Prüfung: Hinweis zeigen und alle paar Sekunden nachfragen,
-  // bis die Prüfung im Container-Browser gelöst ist (der Server wartet dort bis zu 3 Minuten).
+  // bis die Prüfung im Container-Browser gelöst ist (der Server wartet dort bis zu 10 Minuten).
   async function waitGate(h, mine, msg) {
     say(`<div class="spin"></div><b>Prüfung bei AniWorld</b><small>${esc(msg)}</small><div class="row"><a class="ns-btn" href="${esc(viewUrl())}" target="_blank" rel="noopener">${I.web}Browser öffnen</a></div>`);
-    for (let i = 0; i < 20; i++) {   // der Server wartet je Anfrage bis zu 20 s, zusammen gut 3 Minuten
+    const until = Date.now() + 10 * 60 * 1000;   // so lange hält der Server den AniWorld-Tab offen
+    while (Date.now() < until) {
       await new Promise((r) => setTimeout(r, 3000));
       if (mine !== player.token) return null;
       try { return await api('stream', { id: h.id }); } catch (e) {

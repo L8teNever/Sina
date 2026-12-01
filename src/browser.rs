@@ -215,15 +215,19 @@ impl Browser {
     /// automatisch oder von dir im Container-Browser), schickt Sina nur noch das Formular ab („Weiter“).
     /// Liefert die Adresse der Hoster-Seite (z. B. VOE), die im Player-Rahmen geladen wurde.
     pub async fn aniworld_gate(&self, page_url: &str, link_id: &str, wait: Duration) -> Result<String, BrowserError> {
+        // immer nur eine Prüfung gleichzeitig: eine neue löst die alte ab (sonst blockieren verwaiste Tabs bis zu 10 Minuten)
+        let gen = GATE_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let _permit = self.sem.acquire().await.map_err(failed)?;
         let mut tab = self.open(page_url).await?;
-        let res = gate_run(self, &mut tab, page_url, link_id, wait).await;
+        let res = gate_run(self, &mut tab, page_url, link_id, wait, gen).await;
         self.finish(tab, false).await;
         res
     }
 }
 
-async fn gate_run(b: &Browser, tab: &mut Tab, page_url: &str, link_id: &str, wait: Duration) -> Result<String, BrowserError> {
+static GATE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+async fn gate_run(b: &Browser, tab: &mut Tab, page_url: &str, link_id: &str, wait: Duration, gen: u64) -> Result<String, BrowserError> {
     let _ = tab.call("Page.bringToFront", json!({})).await;
     let origin = url::Url::parse(page_url).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
     let deadline = Instant::now() + wait;
@@ -261,6 +265,9 @@ async fn gate_run(b: &Browser, tab: &mut Tab, page_url: &str, link_id: &str, wai
     sleep(Duration::from_millis(1500)).await;
     let mut submitted_tok = String::new();
     while Instant::now() < deadline {
+        if GATE_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen {
+            return Err(BrowserError::Failed("Eine andere Folge oder ein anderer Hoster wurde gestartet.".into()));
+        }
         // Ist der Player-Rahmen schon beim Hoster?
         if let Ok(ft) = tab.call("Page.getFrameTree", json!({})).await {
             if let Some(kids) = ft["result"]["frameTree"]["childFrames"].as_array() {
