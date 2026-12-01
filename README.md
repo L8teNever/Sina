@@ -145,7 +145,7 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
 |---|---|---|
 | `PORT` | `8080` | Port der Sina-Seite |
 | `VIEW_PORT` | `8081` | Port der Browser-Seite |
-| `VIEW_URL` | – | Adresse der Browser-Seite, wenn nicht `<Host>:8081` |
+| `VIEW_URL` | – | Adresse der Browser-Seite für den Zugriff über https (z. B. `https://sina-browser.l8tenever.com/` über den Tunnel, mit Cloudflare Access davor). Im Heimnetz (http) nimmt Sina weiter `<Host>:8081`. |
 | `VIEW_PASSWORD` | – | Passwort für die Browser-Seite (noVNC fragt danach) |
 | `ANIWORLD_URL` | `https://aniworld.to` | Adresse von AniWorld |
 | `SCREEN_WIDTH` / `SCREEN_HEIGHT` | `1280` / `800` | Größe des Browser-Bildschirms |

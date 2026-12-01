@@ -14,10 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="Sina">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261201a">
-<link rel="stylesheet" href="player.css?v=20261201a">
-<link rel="stylesheet" href="tv.css?v=20261201a">
-<link rel="stylesheet" href="mobile.css?v=20261201a">
+<link rel="stylesheet" href="skin.css?v=20261201b">
+<link rel="stylesheet" href="player.css?v=20261201b">
+<link rel="stylesheet" href="tv.css?v=20261201b">
+<link rel="stylesheet" href="mobile.css?v=20261201b">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -107,10 +107,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261201a"></script>
-<script src="shim.js?v=20261201a"></script>
-<script src="player.js?v=20261201a"></script>
-<script src="tv.js?v=20261201a"></script>
+<script src="hls.min.js?v=20261201b"></script>
+<script src="shim.js?v=20261201b"></script>
+<script src="player.js?v=20261201b"></script>
+<script src="tv.js?v=20261201b"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -188,7 +188,8 @@ async function api(path, params) {
   return j;
 }
 const imgUrl = (p) => (!p ? '' : p.startsWith('/public/') || p.startsWith('/media/') ? '/api/img?p=' + encodeURIComponent(p) : p);
-const viewUrl = () => cfg.viewUrl || `${location.protocol}//${location.hostname}:${cfg.viewPort}/`;
+// Browser-Seite: über die öffentliche https-Adresse die von VIEW_URL (z. B. sina-browser.…), im Heimnetz <Host>:8081
+const viewUrl = () => (cfg.viewUrl && location.protocol === 'https:' ? cfg.viewUrl : `${location.protocol}//${location.hostname}:${cfg.viewPort}/`);
 const H = {
   show: (slug) => `#/anime/stream/${slug}`,
   season: (slug, key) => (key === 'filme' ? `#/anime/stream/${slug}/filme` : `#/anime/stream/${slug}/staffel-${key}`),
