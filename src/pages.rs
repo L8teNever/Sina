@@ -66,7 +66,9 @@ pub fn card_of(a: ElementRef) -> Option<Value> {
         .or_else(|| a.select(&sel("img")).next().and_then(|i| i.value().attr("alt")).map(clean).filter(|t| !t.is_empty()))
         .or_else(|| a.value().attr("title").map(clean).filter(|t| !t.is_empty()))?;
     let sub = a.select(&sel(".v2-poster__sub")).next().map(text_of).unwrap_or_default();
-    Some(json!({"slug": slug, "title": title, "img": img_of(a), "sub": sub}))
+    // kleine Poster reichen für Karten (die großen laufen sonst alle übers VPN)
+    let img = img_of(a).replace("/channel/desktop/", "/channel/mobile/");
+    Some(json!({"slug": slug, "title": title, "img": img, "sub": sub}))
 }
 
 fn cards_from<'a>(anchors: impl Iterator<Item = ElementRef<'a>>) -> Vec<Value> {
@@ -249,7 +251,7 @@ pub fn parse_calendar(body: &str, today: i64) -> Value {
             let img = e["cover_url"]
                 .as_str()
                 .filter(|u| u.starts_with("/media/"))
-                .map(|u| format!("{u}?format=jpg"))
+                .map(|u| format!("{}?format=jpg", u.replace("/channel/desktop/", "/channel/mobile/")))
                 .unwrap_or_else(|| poster_path(e["poster"].as_str().unwrap_or("")));
             entries.push(json!({
                 "slug": slug, "title": clean(e["title"].as_str().unwrap_or("")),
@@ -366,7 +368,7 @@ mod tests {
         assert_eq!(v["title"], "Beliebte Anime entdecken");
         assert_eq!(v["cards"].as_array().unwrap().len(), 1);
         assert_eq!(v["cards"][0]["title"], "Overgeared");
-        assert_eq!(v["cards"][0]["img"], "/media/images/channel/desktop/overgeared-feb8cy2u?format=jpg");
+        assert_eq!(v["cards"][0]["img"], "/media/images/channel/mobile/overgeared-feb8cy2u?format=jpg");
     }
 
     #[test]
@@ -398,10 +400,10 @@ mod tests {
         assert_eq!(e["slug"], "nia");
         assert_eq!(e["lang"], "Eng-Sub");
         assert_eq!(e["out"], true);
-        assert_eq!(e["img"], "/media/images/channel/desktop/nia-1?format=jpg");
+        assert_eq!(e["img"], "/media/images/channel/mobile/nia-1?format=jpg");
         assert_eq!(days[2]["label"], "Donnerstag, 03.12.");
         assert_eq!(days[2]["entries"][0]["film"], true);
-        assert_eq!(days[2]["entries"][0]["img"], "/media/images/channel/desktop/fx-1?format=jpg");
+        assert_eq!(days[2]["entries"][0]["img"], "/media/images/channel/mobile/fx-1?format=jpg");
     }
 
     #[test]

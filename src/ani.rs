@@ -80,7 +80,7 @@ pub fn poster_path(name: &str) -> String {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return String::new();
     }
-    format!("/media/images/channel/desktop/{name}?format=jpg")
+    format!("/media/images/channel/mobile/{name}?format=jpg")
 }
 
 /// Vorschläge aus /api/search/suggest: {"shows":[{"name","url","poster","year"}], …}
@@ -397,8 +397,13 @@ pub struct StreamQ {
 
 /// Folgt der Weiterleitung des Hosters (auch JavaScript-Weiterleitungen) und liefert die Hoster-Seite.
 pub async fn resolve_plain(st: &AppState, start: &str) -> Result<(String, String), String> {
+    resolve_from(st, start, None).await
+}
+
+/// Wie `resolve_plain`, mit Referer für den ersten Schritt (z. B. AniWorld, wenn der Hoster das prüft).
+pub async fn resolve_from(st: &AppState, start: &str, first_referer: Option<String>) -> Result<(String, String), String> {
     let mut url = start.to_string();
-    let mut referer: Option<String> = None;
+    let mut referer: Option<String> = first_referer;
     for _ in 0..8 {
         proxy::check_public(&url).await?;
         let mut rq = st
@@ -447,6 +452,8 @@ pub fn origin_of(url: &str) -> String {
 struct Job {
     started: std::time::Instant,
     err: Option<String>,
+    /// Prüfung nicht gelöst (dann nicht zum nächsten Hoster springen, der bräuchte wieder eine)
+    human: bool,
 }
 static JOBS: LazyLock<std::sync::Mutex<std::collections::HashMap<String, Job>>> = LazyLock::new(Default::default);
 /// So lange darf man sich mit der Prüfung im Container-Browser Zeit lassen.
@@ -477,12 +484,13 @@ pub async fn stream(State(st): St, Query(p): Query<StreamQ>) -> Result<Json<Valu
         match jobs.get(&p.id) {
             Some(j) if j.err.is_some() => {
                 let e = j.err.clone().unwrap_or_default();
+                let human = j.human;
                 jobs.remove(&p.id);
-                return Err(ApiError::bad_gateway(e));
+                return Err(if human { ApiError::human(e) } else { ApiError::bad_gateway(e) });
             }
             Some(_) => {}
             None => {
-                jobs.insert(p.id.clone(), Job { started: std::time::Instant::now(), err: None });
+                jobs.insert(p.id.clone(), Job { started: std::time::Instant::now(), err: None, human: false });
                 tokio::spawn(stream_job(st.clone(), p.id.clone(), page));
             }
         }
@@ -494,9 +502,9 @@ pub async fn stream(State(st): St, Query(p): Query<StreamQ>) -> Result<Json<Valu
             return Ok(Json(v));
         }
         let mut jobs = JOBS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(e) = jobs.get(&p.id).and_then(|j| j.err.clone()) {
+        if let Some((e, human)) = jobs.get(&p.id).and_then(|j| j.err.clone().map(|e| (e, j.human))) {
             jobs.remove(&p.id);
-            return Err(ApiError::bad_gateway(e));
+            return Err(if human { ApiError::human(e) } else { ApiError::bad_gateway(e) });
         }
     }
     Err(ApiError::human(GATE_MSG))
@@ -504,12 +512,16 @@ pub async fn stream(State(st): St, Query(p): Query<StreamQ>) -> Result<Json<Valu
 
 /// Im Hintergrund: Folgenseite im Browser, Hoster wählen, auf die gelöste Prüfung warten, dann die Hoster-Seite auslesen.
 async fn stream_job(st: Arc<AppState>, id: String, page: String) {
-    let res: Result<Value, String> = async {
+    let res: Result<Value, (String, bool)> = async {
         let url = format!("{}{}", st.base, page);
-        let hoster = st.browser.aniworld_gate(&url, &id, GATE_WAIT).await.map_err(|e| e.message().to_string())?;
+        let hoster = st
+            .browser
+            .aniworld_gate(&url, &id, GATE_WAIT)
+            .await
+            .map_err(|e| (e.message().to_string(), matches!(e, crate::browser::BrowserError::NeedsHuman(_))))?;
         // Hoster-Seite holen (übers VPN wie der Browser, sonst passt die IP nicht)
         let mut found: Option<(String, Value)> = None;
-        match resolve_plain(&st, &hoster).await {
+        match resolve_from(&st, &hoster, Some(format!("{}/", st.base))).await {
             Ok((u, body)) => {
                 if let Some(s) = voe::extract(&body) {
                     found = Some((u, s));
@@ -522,12 +534,13 @@ async fn stream_job(st: Arc<AppState>, id: String, page: String) {
                 .browser
                 .load_html(&hoster, |l| voe::extract(&l.html).is_some(), Duration::from_secs(40))
                 .await
-                .map_err(|e| e.message().to_string())?;
+                .map_err(|e| (e.message().to_string(), false))?;
             if let Some(s) = voe::extract(&l.html) {
                 found = Some((l.url, s));
             }
         }
-        let (u, mut s) = found.ok_or_else(|| format!("In diesem Hoster habe ich keinen abspielbaren Stream gefunden ({hoster}). Anderen Hoster probieren."))?;
+        let (u, mut s) = found
+            .ok_or_else(|| (format!("In diesem Hoster habe ich keinen abspielbaren Stream gefunden ({hoster}). Anderen Hoster probieren."), false))?;
         s["referer"] = Value::String(origin_of(&u));
         s["hosterUrl"] = Value::String(u);
         Ok(s)
@@ -539,10 +552,11 @@ async fn stream_job(st: Arc<AppState>, id: String, page: String) {
             st.cache.put(format!("stream:{id}"), s);
             jobs.remove(&id);
         }
-        Err(e) => {
+        Err((e, human)) => {
             eprintln!("[stream] {id}: {e}");
             if let Some(j) = jobs.get_mut(&id) {
                 j.err = Some(e);
+                j.human = human;
             }
         }
     }
@@ -563,7 +577,7 @@ mod tests {
         assert_eq!(r[0]["slug"], "naruto");
         assert_eq!(r[0]["title"], "Naruto");
         assert_eq!(r[0]["description"], "2002");
-        assert_eq!(r[0]["img"], "/media/images/channel/desktop/naruto-dlge0igr?format=jpg");
+        assert_eq!(r[0]["img"], "/media/images/channel/mobile/naruto-dlge0igr?format=jpg");
     }
 
     #[test]

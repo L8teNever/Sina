@@ -1721,7 +1721,10 @@ async function viewEpisode(slug, key, num) {
       const list = hostersFor(lang);
       if (!list.length) throw new Error('Für diese Sprache gibt es keine Hoster.');
       const order = [...list].sort((a, b) => (/voe/i.test(b.name) ? 1 : 0) - (/voe/i.test(a.name) ? 1 : 0));
-      const queue = forceId ? order.filter((h) => h.id === forceId) : order;
+      // automatisch nur VOE (jeder Hoster braucht bei AniWorld eine eigene Prüfung, VOE liest Sina am zuverlässigsten);
+      // andere Hoster nur, wenn man sie antippt
+      const voe = order.filter((h) => /voe/i.test(h.name));
+      const queue = forceId ? order.filter((h) => h.id === forceId) : (voe.length ? voe : order.slice(0, 1));
       let last = null;
       for (const h of queue) {
         if (mine !== player.token) return;
