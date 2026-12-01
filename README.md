@@ -119,8 +119,12 @@ Dann `http://localhost:8080` (Sina) und `http://localhost:8081` (Browser).
 1. **Suche, Serien, Folgen:** Der Server holt die AniWorld-Seiten per HTTP und liest sie aus. Zeigt AniWorld eine
    Schutzseite (DDoS-Guard), lädt der Chromium die Seite stattdessen. Kommt eine Prüfung, die nur ein Mensch lösen kann,
    bleibt der Tab offen. Du löst sie auf der Browser-Seite, danach klappt es wieder.
-2. **Stream:** Ein Klick auf eine Folge öffnet den Hoster-Link (zuerst VOE), folgt den Weiterleitungen, liest die
-   verschlüsselte Stream-Adresse aus (`src/voe.rs`) und gibt sie an den Player. Findet der Server nichts, versucht es der Browser.
+   Seit dem Umbau von AniWorld (Dezember 2026) heißen die Seiten `/anime/<serie>/staffel-N/episode-M` (Filme sind
+   `staffel-0`), die Suche ist `/api/search/suggest` und der Kalender `/api/calendar` (JSON).
+2. **Stream:** AniWorld zeigt vor jedem Video eine Cloudflare-Prüfung („Video wird vorbereitet“, über das VPN dazu ALTCHA).
+   Sina öffnet die Folgenseite im Chromium, wählt den Hoster (zuerst VOE) und wartet bis zu 3 Minuten. Die Prüfung löst
+   Sina **nicht** selbst: Besteht Cloudflare sie nicht von allein, zeigt der Player „Prüfung bei AniWorld“ mit „Browser öffnen“.
+   Dort löst du sie im AniWorld-Tab, Sina tippt danach auf „Weiter“, liest die Hoster-Seite aus (`src/voe.rs`) und startet das Video.
 3. **Abspielen:** HLS (hls.js) läuft über `/api/hls`. Der Hoster bindet die Stream-Adresse an die IP, die die Seite
    geholt hat. Deshalb muss auch das Video über den Server laufen. Der Proxy spricht nur öffentliche Adressen an.
 4. **Player:** Der Android-16-Player aus der NINA-Erweiterung (`static/player.js`, `player.css`) läuft unverändert bis auf

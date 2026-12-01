@@ -206,6 +206,103 @@ impl Browser {
     }
 }
 
+/// Stand der AniWorld-Vorbereitung (Cloudflare-Prüfung vor dem Video), aus der Seite gelesen.
+const GATE_PROBE: &str = "JSON.stringify((()=>{const m=document.getElementById('playerPrepareModal');const t=document.querySelector('#player-prepare-turnstile [name=\"cf-turnstile-response\"]');const aw=document.querySelector('#player-prepare-altcha altcha-widget');const ai=document.querySelector('#player-prepare-altcha [name=\"altcha\"]');return {s:document.readyState,t:document.title,modal:!!(m&&m.classList.contains('show')),tok:t?t.value:'',altcha:!!aw,alt:ai?ai.value:''};})())";
+
+impl Browser {
+    /// AniWorld: Folgenseite öffnen, den Hoster wählen und warten, bis der Player auf die Hoster-Seite wechselt.
+    /// Die Cloudflare-Prüfung („Video wird vorbereitet“) löst Sina NICHT selbst: Ist sie gelöst (von Cloudflare
+    /// automatisch oder von dir im Container-Browser), schickt Sina nur noch das Formular ab („Weiter“).
+    /// Liefert die Adresse der Hoster-Seite (z. B. VOE), die im Player-Rahmen geladen wurde.
+    pub async fn aniworld_gate(&self, page_url: &str, link_id: &str, wait: Duration) -> Result<String, BrowserError> {
+        let _permit = self.sem.acquire().await.map_err(failed)?;
+        let mut tab = self.open(page_url).await?;
+        let res = gate_run(self, &mut tab, page_url, link_id, wait).await;
+        self.finish(tab, false).await;
+        res
+    }
+}
+
+async fn gate_run(b: &Browser, tab: &mut Tab, page_url: &str, link_id: &str, wait: Duration) -> Result<String, BrowserError> {
+    let _ = tab.call("Page.bringToFront", json!({})).await;
+    let origin = url::Url::parse(page_url).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+    let deadline = Instant::now() + wait;
+    // Seite fertig laden
+    loop {
+        if let Ok(v) = tab.eval("document.readyState", false).await {
+            if v.as_str() == Some("complete") {
+                break;
+            }
+        }
+        if Instant::now() > deadline {
+            return Err(BrowserError::Failed("Die AniWorld-Seite hat nicht geladen.".into()));
+        }
+        sleep(Duration::from_millis(400)).await;
+    }
+    // gewünschten Hoster wählen (wie ein Klick in der Hoster-Liste)
+    let id_js = serde_json::to_string(link_id).unwrap_or_else(|_| "\"\"".into());
+    let pick = format!("(()=>{{const b=document.querySelector('.hb-host-item[data-link-id=\"'+{id_js}+'\"]');if(!b)return false;b.click();return true;}})()");
+    if tab.eval(&pick, false).await.ok().and_then(|v| v.as_bool()) != Some(true) {
+        return Err(BrowserError::Failed("Diesen Hoster gibt es auf der Folgenseite nicht mehr. Folge neu öffnen.".into()));
+    }
+    sleep(Duration::from_millis(1500)).await;
+    let mut submitted_tok = String::new();
+    while Instant::now() < deadline {
+        // Ist der Player-Rahmen schon beim Hoster?
+        if let Ok(ft) = tab.call("Page.getFrameTree", json!({})).await {
+            if let Some(kids) = ft["result"]["frameTree"]["childFrames"].as_array() {
+                // nur der Player-Rahmen (name="player-iframe"), keine Werbung oder Cloudflare-Rahmen
+                for k in kids {
+                    let u = k["frame"]["url"].as_str().unwrap_or("");
+                    if k["frame"]["name"].as_str() == Some("player-iframe") && u.starts_with("http") && !u.starts_with(&origin) {
+                        return Ok(u.to_string());
+                    }
+                }
+            }
+        }
+        // Fremde Rahmen laufen in eigenen Prozessen: dann stehen sie als „iframe“-Ziel in der Liste
+        if let Ok(r) = b.http.get(format!("{}/json/list", b.base)).send().await {
+            if let Ok(list) = r.json::<Value>().await {
+                for t in list.as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+                    let u = t["url"].as_str().unwrap_or("");
+                    if t["type"].as_str() == Some("iframe")
+                        && t["parentId"].as_str() == Some(tab.id.as_str())
+                        && u.starts_with("http")
+                        && !u.starts_with(&origin)
+                        && !u.contains("cloudflare.com")
+                        && looks_like_embed(u)
+                    {
+                        return Ok(u.to_string());
+                    }
+                }
+            }
+        }
+        if let Ok(v) = tab.eval(GATE_PROBE, false).await {
+            if let Ok(p) = serde_json::from_str::<Value>(v.as_str().unwrap_or("")) {
+                let tok = p["tok"].as_str().unwrap_or("");
+                let altcha_ok = !p["altcha"].as_bool().unwrap_or(false) || !p["alt"].as_str().unwrap_or("").is_empty();
+                // Prüfung gelöst: Formular abschicken (einmal je Lösung), wie „Weiter“
+                if p["modal"].as_bool() == Some(true) && !tok.is_empty() && altcha_ok && tok != submitted_tok {
+                    submitted_tok = tok.to_string();
+                    let _ = tab
+                        .eval("(()=>{const f=document.getElementById('player-prepare-form');if(f){f.requestSubmit?f.requestSubmit():f.submit();}return 1})()", false)
+                        .await;
+                }
+            }
+        }
+        sleep(Duration::from_millis(700)).await;
+    }
+    Err(BrowserError::NeedsHuman(
+        "AniWorld wollte eine Prüfung, die nicht gelöst wurde. Öffne den Browser, löse sie und tippe dort auf „Weiter“.".into(),
+    ))
+}
+
+/// Hoster-Player-Adressen sehen so aus: …/e/abc, …/embed-abc.html, …/v/abc (keine Werbe-Rahmen).
+fn looks_like_embed(u: &str) -> bool {
+    let path = url::Url::parse(u).map(|x| x.path().to_lowercase()).unwrap_or_default();
+    path.starts_with("/e/") || path.contains("/embed") || path.starts_with("/v/") || path.starts_with("/d/")
+}
+
 impl Tab {
     async fn call(&mut self, method: &str, params: Value) -> Result<Value, BrowserError> {
         self.n += 1;

@@ -585,11 +585,11 @@ pub struct ImgQ {
     u: Option<String>,
 }
 
-/// Bilder über den Server (und damit übers VPN): Cover von AniWorld (Pfade unter /public/), Bilder von Kinogo
+/// Bilder über den Server (und damit übers VPN): Cover von AniWorld (Pfade unter /public/ und /media/images/), Bilder von Kinogo
 /// oder Vorschaubilder von YouTube.
 pub async fn img(State(st): State<Arc<AppState>>, Query(q): Query<ImgQ>) -> Response {
     let (url, referer) = if let Some(p) = q.p.as_deref() {
-        if !p.starts_with("/public/") || p.contains("..") || p.len() > 300 {
+        if !(p.starts_with("/public/") || p.starts_with("/media/images/")) || p.contains("..") || p.len() > 300 {
             return plain(StatusCode::BAD_REQUEST, "Ungültiger Pfad");
         }
         (format!("{}{}", st.base, p), format!("{}/", st.base))

@@ -14,10 +14,10 @@
 <meta name="apple-mobile-web-app-title" content="Sina">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sina</title>
-<link rel="stylesheet" href="skin.css?v=20261129e">
-<link rel="stylesheet" href="player.css?v=20261129e">
-<link rel="stylesheet" href="tv.css?v=20261129e">
-<link rel="stylesheet" href="mobile.css?v=20261129e">
+<link rel="stylesheet" href="skin.css?v=20261201a">
+<link rel="stylesheet" href="player.css?v=20261201a">
+<link rel="stylesheet" href="tv.css?v=20261201a">
+<link rel="stylesheet" href="mobile.css?v=20261201a">
 <style>
   html, body { margin: 0; background: hsl(186 10% 7%); }
   #nina-skin .sina-ph-msg { position: relative; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 0 24px; color: #fff; }
@@ -107,10 +107,10 @@
   <nav class="ns-bnav" id="bnav"></nav>
 </div>
 
-<script src="hls.min.js?v=20261129e"></script>
-<script src="shim.js?v=20261129e"></script>
-<script src="player.js?v=20261129e"></script>
-<script src="tv.js?v=20261129e"></script>
+<script src="hls.min.js?v=20261201a"></script>
+<script src="shim.js?v=20261201a"></script>
+<script src="player.js?v=20261201a"></script>
+<script src="tv.js?v=20261201a"></script>
 <script>
 'use strict';
 // Puffer für hls.js. Fernseher haben wenig Speicher für Video: dort kleiner, sonst stockt oder bricht es ab.
@@ -187,7 +187,7 @@ async function api(path, params) {
   if (!r.ok) { const e = new Error((j && j.error) || 'Fehler ' + r.status); e.needsBrowser = !!(j && j.needsBrowser); throw e; }
   return j;
 }
-const imgUrl = (p) => (!p ? '' : p.startsWith('/public/') ? '/api/img?p=' + encodeURIComponent(p) : p);
+const imgUrl = (p) => (!p ? '' : p.startsWith('/public/') || p.startsWith('/media/') ? '/api/img?p=' + encodeURIComponent(p) : p);
 const viewUrl = () => cfg.viewUrl || `${location.protocol}//${location.hostname}:${cfg.viewPort}/`;
 const H = {
   show: (slug) => `#/anime/stream/${slug}`,
@@ -321,7 +321,7 @@ async function loadConfig() {
 })();
 
 // Cover, die in Listen fehlen: eines pro Serienseite, nur für sichtbare Karten
-const coverCache = gstore.get('covers', {});
+const coverCache = gstore.get('covers2', {});   // „2“: seit dem AniWorld-Umbau (12/2026) andere Bildpfade
 let coverSave = null;
 const coverBusy = new Map();
 function coverFor(slug) {
@@ -333,7 +333,7 @@ function coverFor(slug) {
       coverSave = setTimeout(() => {
         const keys = Object.keys(coverCache);
         if (keys.length > 3000) for (const k of keys.slice(0, keys.length - 2500)) delete coverCache[k];
-        gstore.set('covers', coverCache);
+        gstore.set('covers2', coverCache);
       }, 800);
       coverBusy.delete(slug);
       return c;
@@ -1728,14 +1728,33 @@ async function viewEpisode(slug, key, num) {
         hosterId = h.id; paintOpts();
         sayLoad('Hoster ' + h.name + ' wird geöffnet …', 'Das kann bis zu einer halben Minute dauern.');
         try {
-          const s = await api('stream', { id: h.id });
-          if (mine !== player.token) return;
+          let s;
+          try { s = await api('stream', { id: h.id }); } catch (e) {
+            if (!e.needsBrowser) throw e;
+            s = await waitGate(h, mine, e.message);
+          }
+          if (mine !== player.token || !s) return;
           window.__sinaSkip = null;
           return await playStream(s, mine);
         } catch (e) { last = e; if (e.needsBrowser) break; }
       }
       throw last || new Error('Kein Stream gefunden');
     });
+  }
+  // AniWorld will vor dem Video eine Cloudflare-Prüfung: Hinweis zeigen und alle paar Sekunden nachfragen,
+  // bis die Prüfung im Container-Browser gelöst ist (der Server wartet dort bis zu 3 Minuten).
+  async function waitGate(h, mine, msg) {
+    say(`<div class="spin"></div><b>Prüfung bei AniWorld</b><small>${esc(msg)}</small><div class="row"><a class="ns-btn" href="${esc(viewUrl())}" target="_blank" rel="noopener">${I.web}Browser öffnen</a></div>`);
+    for (let i = 0; i < 20; i++) {   // der Server wartet je Anfrage bis zu 20 s, zusammen gut 3 Minuten
+      await new Promise((r) => setTimeout(r, 3000));
+      if (mine !== player.token) return null;
+      try { return await api('stream', { id: h.id }); } catch (e) {
+        if (!e.needsBrowser) throw e;
+      }
+    }
+    const e = new Error('Die Prüfung wurde nicht rechtzeitig gelöst. Nochmal versuchen.');
+    e.needsBrowser = true;
+    throw e;
   }
   function startPm(l) {
     return run(async (mine) => {
